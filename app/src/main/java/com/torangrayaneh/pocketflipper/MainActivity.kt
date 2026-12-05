@@ -6,6 +6,8 @@ import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothProfile
+import android.media.AudioManager
+import android.view.KeyEvent
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.Context
@@ -55,6 +57,13 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var tools by mutableStateOf(listOf<ToolInfo>())
     private var usbDevices by mutableStateOf(listOf<String>())
     private var bleDevices by mutableStateOf(listOf<BleDeviceInfo>())
+    private var pairedBluetoothDevices by mutableStateOf(listOf<String>())
+    private var selectedAudioDevice by mutableStateOf<String?>(null)
+    private var audioRouteDescription by mutableStateOf("وضعیت خروجی صوتی هنوز بررسی نشده است.")
+    private var mediaVolume by mutableStateOf(0)
+    private var maxMediaVolume by mutableStateOf(15)
+    private var mediaMuted by mutableStateOf(false)
+    private var lastNonZeroMediaVolume=5
     private var activeScanner:android.bluetooth.le.BluetoothLeScanner?=null
     private var activeGatt:BluetoothGatt?=null
     private var gattDetails by mutableStateOf(listOf<String>())
@@ -88,10 +97,15 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             ToolInfo("آرشیو و گزارش آزمایش","نمایش وضعیت قابلیت‌ها و راهنمای ثبت نتایج تست در حافظه گوشی.","حافظه داخلی گوشی",true,"archive")
         )
         refreshUsbDevices()
+        refreshMediaControls()
+        refreshPairedBluetoothDevices()
         setContent {
             PocketFlipperApp(
                 status, tools, connectionStatus, usbDevices, bleDevices, gattDetails, gattCharacteristics, gattConnected,
+                pairedBluetoothDevices, selectedAudioDevice, audioRouteDescription, mediaVolume, maxMediaVolume, mediaMuted,
                 { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) }, { uuid, hex -> writeGattCharacteristic(uuid,hex) },
+                { refreshPairedBluetoothDevices(true) }, { selectedAudioDevice=it.substringBefore("|"); connectionStatus="دستگاه ${it.substringBefore("|")} انتخاب شد. کنترل‌های رسانه روی خروجی فعال اندروید اعمال می‌شوند." },
+                { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }, { setMediaVolume(it) }, { toggleMediaMute() }, { sendMediaKey(it) }, { refreshMediaControls() },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
             )
         }
@@ -108,6 +122,80 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             "flipper" -> { status="برای اتصال Flipper Zero دستگاه را روشن و BLE را فعال کنید؛ جست‌وجوی دستگاه‌ها آغاز شد."; beginBleScan() }
             "archive" -> status="آرشیو آزمایش‌ها: نتایج زنده NFC و BLE در همین صفحه نمایش داده می‌شوند؛ خروجی فایل گزارش هنوز آماده نیست."
             else -> status="${item.name}\nنیازمندی: ${item.requirement}\nوضعیت: ${if(item.available==true) "قابل بررسی روی گوشی" else "نیازمند سخت‌افزار جانبی"}."
+        }
+    }
+
+    private fun audioManager():AudioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+
+    private fun refreshMediaControls() {
+        try {
+            val audio=audioManager()
+            maxMediaVolume=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            mediaVolume=audio.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0,maxMediaVolume)
+            mediaMuted=mediaVolume==0
+            if(mediaVolume>0) lastNonZeroMediaVolume=mediaVolume
+            val bluetoothOutputs=audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
+                it.type==android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                it.type==android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+            }
+            audioRouteDescription=if(bluetoothOutputs.isEmpty()) {
+                "خروجی Bluetooth صوتی متصل شناسایی نشد؛ اسپیکر را از تنظیمات Android وصل کنید."
+            } else {
+                "خروجی(های) Bluetooth متصل: "+bluetoothOutputs.joinToString("، ") { it.productName?.toString()?.ifBlank { "دستگاه صوتی Bluetooth" } ?: "دستگاه صوتی Bluetooth" }
+            }
+        } catch(e:Exception) {
+            audioRouteDescription="خواندن وضعیت خروجی صوتی ممکن نشد: ${e.message ?: "خطای نامشخص"}"
+        }
+    }
+
+    private fun refreshPairedBluetoothDevices(requestPermission:Boolean=false) {
+        if(Build.VERSION.SDK_INT>=31 && ActivityCompat.checkSelfPermission(this,Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) {
+            pairedBluetoothDevices=emptyList()
+            if(requestPermission) ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.BLUETOOTH_CONNECT),permissionRequestCode)
+            return
+        }
+        try {
+            val adapter=BluetoothAdapter.getDefaultAdapter()
+            pairedBluetoothDevices=adapter?.bondedDevices?.map {
+                "${it.name ?: "دستگاه بدون نام"}|${it.address}"
+            }?.sortedBy { it.substringBefore("|").lowercase() } ?: emptyList()
+        } catch(_:SecurityException) {
+            pairedBluetoothDevices=emptyList()
+            connectionStatus="برای مشاهده دستگاه‌های جفت‌شده، مجوز Bluetooth لازم است."
+        }
+        refreshMediaControls()
+    }
+
+    private fun setMediaVolume(value:Int) {
+        try {
+            val level=value.coerceIn(0,maxMediaVolume)
+            audioManager().setStreamVolume(AudioManager.STREAM_MUSIC,level,0)
+            mediaVolume=level
+            mediaMuted=level==0
+            if(level>0) lastNonZeroMediaVolume=level
+        } catch(e:Exception) {
+            connectionStatus="تغییر صدای رسانه ممکن نشد: ${e.message ?: "خطای نامشخص"}"
+        }
+    }
+
+    private fun toggleMediaMute() {
+        if(mediaMuted || mediaVolume==0) setMediaVolume(lastNonZeroMediaVolume.coerceIn(1,maxMediaVolume))
+        else {
+            lastNonZeroMediaVolume=mediaVolume
+            setMediaVolume(0)
+        }
+        connectionStatus=if(mediaMuted) "صدای رسانه قطع شد؛ این عمل صدای خروجی فعال گوشی را صفر می‌کند." else "صدای رسانه دوباره فعال شد."
+    }
+
+    private fun sendMediaKey(keyCode:Int) {
+        try {
+            val now=android.os.SystemClock.uptimeMillis()
+            val audio=audioManager()
+            audio.dispatchMediaKeyEvent(KeyEvent(now,now,KeyEvent.ACTION_DOWN,keyCode,0))
+            audio.dispatchMediaKeyEvent(KeyEvent(now,now,KeyEvent.ACTION_UP,keyCode,0))
+            connectionStatus="فرمان رسانه ارسال شد؛ اجرای آن به پشتیبانی برنامه پخش‌کننده فعال بستگی دارد."
+        } catch(e:Exception) {
+            connectionStatus="ارسال فرمان رسانه ممکن نشد: ${e.message ?: "خطای نامشخص"}"
         }
     }
 
@@ -303,7 +391,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode==permissionRequestCode) {
-            if(grantResults.isNotEmpty() && grantResults.all { it==PackageManager.PERMISSION_GRANTED }) startBleScanNow()
+            if(grantResults.isNotEmpty() && grantResults.all { it==PackageManager.PERMISSION_GRANTED }) { refreshPairedBluetoothDevices(); startBleScanNow() }
             else connectionStatus="مجوز اسکن Bluetooth رد شد."
         }
     }
@@ -326,7 +414,7 @@ private val Mint=Color(0xFFB8F36B)
 private val Orange=Color(0xFFFF8A24)
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onDocs:()->Unit){
     var page by remember { mutableStateOf("نتایج") }
     var category by remember { mutableStateOf("همه") }
     var showAbout by remember { mutableStateOf(false) }
@@ -398,6 +486,54 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                     if(usbDevices.isNotEmpty()){
                         item { Text("دستگاه‌های USB",color=Orange,fontWeight=FontWeight.Bold) }
                         items(usbDevices){device->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){Text(device,color=Color.White,modifier=Modifier.fillMaxWidth().padding(14.dp),fontSize=13.sp)}}
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                                    Text("کنترل صدای Bluetooth",color=Mint,fontWeight=FontWeight.Bold,fontSize=15.sp)
+                                    TextButton(onClick=onRefreshMedia){Text("به‌روزرسانی",color=Orange)}
+                                }
+                                Text(audioRouteDescription,color=Color.LightGray,fontSize=12.sp)
+                                if(selectedAudioDevice!=null) Text("دستگاه انتخاب‌شده: $selectedAudioDevice",color=Mint,fontSize=12.sp)
+                                Text("این کنترل‌ها صدای رسانه و پخش‌کننده فعال Android را مدیریت می‌کنند؛ لزوماً فرمان داخلی اختصاصی اسپیکر نیستند.",color=Color.Gray,fontSize=10.sp)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick=onMute,modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text(if(mediaMuted) "فعال‌کردن صدا" else "قطع صدا") }
+                                    OutlinedButton(onClick={onVolumeChange((mediaVolume-1).coerceAtLeast(0))},modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text("صدای کمتر") }
+                                    OutlinedButton(onClick={onVolumeChange((mediaVolume+1).coerceAtMost(maxMediaVolume))},modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text("صدای بیشتر") }
+                                }
+                                Text("شدت صدا: $mediaVolume از $maxMediaVolume",color=Color.White,fontSize=11.sp)
+                                Slider(value=mediaVolume.toFloat(),onValueChange={onVolumeChange(it.toInt())},valueRange=0f..maxMediaVolume.toFloat())
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)},modifier=Modifier.weight(1f)) { Text("قبلی") }
+                                    Button(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)},modifier=Modifier.weight(1f)) { Text("پخش / توقف") }
+                                    OutlinedButton(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)},modifier=Modifier.weight(1f)) { Text("بعدی") }
+                                }
+                                OutlinedButton(onClick=onBluetoothSettings,modifier=Modifier.fillMaxWidth().heightIn(min=44.dp)) { Text("تنظیمات اتصال و انتخاب اسپیکر") }
+                            }
+                        }
+                    }
+                    item {
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
+                            Text("دستگاه‌های Bluetooth جفت‌شده",color=Orange,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                            TextButton(onClick=onRefreshPaired){Text("بازیابی فهرست",color=Mint)}
+                        }
+                    }
+                    if(pairedBluetoothDevices.isEmpty()) item {
+                        Text("دستگاه جفت‌شده‌ای در دسترس نیست یا مجوز Bluetooth هنوز داده نشده است.",color=Color.Gray,fontSize=11.sp)
+                    }
+                    items(pairedBluetoothDevices,key={it.substringAfter("|")}) { paired ->
+                        val pairedName=paired.substringBefore("|")
+                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal=11.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(pairedName,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+                                    Text(paired.substringAfter("|"),color=Color.Gray,fontSize=10.sp)
+                                }
+                                TextButton(onClick={onSelectPaired(paired)}){Text(if(selectedAudioDevice==pairedName) "انتخاب‌شده" else "انتخاب",color=Mint)}
+                                TextButton(onClick=onBluetoothSettings){Text("اتصال",color=Orange)}
+                            }
+                        }
                     }
                     item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("دستگاه‌های Bluetooth LE",color=Orange,fontWeight=FontWeight.Bold,fontSize=14.sp);Text(bleDevices.size.toString()+" مورد",color=Color.LightGray,fontSize=11.sp)} }
                     if(bleDevices.isEmpty()) item {
