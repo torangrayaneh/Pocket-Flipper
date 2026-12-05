@@ -189,6 +189,8 @@ private fun ScrollableCategoryChips(
                     labelColor = TextSecondary
                 ),
                 border = FilterChipDefaults.filterChipBorder(
+                    enabled = true,
+                    selected = isSelected,
                     borderColor = if (isSelected) Mint.copy(alpha = 0.5f) else TextTertiary.copy(alpha = 0.3f),
                     selectedBorderColor = Mint.copy(alpha = 0.5f)
                 ),
