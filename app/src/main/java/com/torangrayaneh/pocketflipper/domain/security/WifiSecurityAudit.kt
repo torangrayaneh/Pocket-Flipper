@@ -1,4 +1,4 @@
-package com.torangrayaneh.pocketflipper.security
+package com.torangrayaneh.pocketflipper.domain.security
 
 enum class WifiSecurityType { OPEN, WEP, WPA, WPA2, WPA3, UNKNOWN }
 enum class FindingSeverity { INFO, LOW, MEDIUM, HIGH, CRITICAL }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background circle -->
+    <path
+        android:fillColor="#182321"
+        android:pathData="M54,54m-40,0a40,40 0,1 1,80 0a40,40 0,1 1,-80 0"/>
+    <!-- Outer ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#B8F36B"
+        android:strokeWidth="3"
+        android:pathData="M54,54m-32,0a32,32 0,1 1,64 0a32,32 0,1 1,-64 0"/>
+    <!-- Inner diamond / flipper shape -->
+    <path
+        android:fillColor="#B8F36B"
+        android:pathData="M54,30 L70,54 L54,78 L38,54 Z"/>
+    <!-- Accent -->
+    <path
+        android:fillColor="#FF8A24"
+        android:pathData="M54,42 L62,54 L54,66 L46,54 Z"/>
+</vector>
