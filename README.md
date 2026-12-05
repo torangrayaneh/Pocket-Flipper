@@ -37,3 +37,18 @@
 - [Infrared](https://docs.flipper.net/zero/infrared)
 - [Mobile app and BLE connection](https://docs.flipper.net/zero/mobile-app)
 - [Firmware updates](https://docs.flipper.net/zero/basics/firmware-update)
+
+
+## ESP32 bridge (BLE + USB)
+
+نسخه سخت‌افزاری انتخاب‌شده برای توسعه، **ESP32 با BLE و USB** است. پروژه firmware آماده ساخت در مسیر `hardware/esp32-platformio` قرار دارد.
+
+- نام BLE: `PocketFlipper-ESP32`
+- پروفایل BLE UART: Nordic UART Service (NUS)
+- سرویس: `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
+- دریافت فرمان از گوشی (RX): `6E400002-B5A3-F393-E0A9-E50E24DCCA9E`
+- اعلان پاسخ به گوشی (TX): `6E400003-B5A3-F393-E0A9-E50E24DCCA9E`
+- فرمان‌های تشخیصی فعلی: `PING`، `INFO` و `HELP`
+- USB: سریال 115200؛ در ESP32 معمولی از مبدل USB-UART روی برد و در ESP32-S3 از USB CDC بومی استفاده می‌شود.
+
+برای راه‌اندازی، راهنمای `hardware/esp32-platformio/README.md` را ببینید. این firmware فقط اتصال و سلامت برد را آزمایش می‌کند؛ به‌منزله پیاده‌سازی همه قابلیت‌های Flipper Zero نیست.
