@@ -958,16 +958,19 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 Text("مرکز تحلیل تداخل رادیویی • پایش غیرفعال",color=Mint,fontWeight=FontWeight.Bold)
                                 Text("این صفحه فقط داده‌های قابل‌دسترسی Android را تحلیل می‌کند؛ هیچ پارازیت یا فرمان قطع ارتباطی ارسال نمی‌شود.",color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
                                 Text("وضعیت لحظه‌ای Wi-Fi",color=Orange,fontWeight=FontWeight.Bold)
-                                androidx.compose.foundation.layout.FlowRow(
-                                    modifier=Modifier.fillMaxWidth(),
-                                    horizontalArrangement=Arrangement.spacedBy(8.dp),
-                                    verticalArrangement=Arrangement.spacedBy(8.dp)
-                                ){
-                                    listOf("شبکه‌ها" to wifiNetworks.size.toString(),"سیگنال قوی" to strongWifi.toString(),"سیگنال ضعیف" to weakWifi.toString(),"کانال‌های دیده‌شده" to channelCounts.size.toString()).forEach{(label,value)->
-                                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)){
-                                            Column(Modifier.padding(horizontal=12.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                                Text(value,color=Mint,fontWeight=FontWeight.Bold,fontSize=20.sp)
-                                                Text(label,color=Color.LightGray,fontSize=10.sp)
+                                Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                    listOf(
+                                        listOf("شبکه‌ها" to wifiNetworks.size.toString(),"سیگنال قوی" to strongWifi.toString()),
+                                        listOf("سیگنال ضعیف" to weakWifi.toString(),"کانال‌های دیده‌شده" to channelCounts.size.toString())
+                                    ).forEach{rowItems->
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                            rowItems.forEach{(label,value)->
+                                                Card(Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)){
+                                                    Column(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                                        Text(value,color=Mint,fontWeight=FontWeight.Bold,fontSize=20.sp)
+                                                        Text(label,color=Color.LightGray,fontSize=10.sp)
+                                                    }
+                                                }
                                             }
                                         }
                                     }
