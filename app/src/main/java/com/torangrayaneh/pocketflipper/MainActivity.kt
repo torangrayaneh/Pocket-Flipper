@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -607,6 +608,38 @@ private val Panel=Color(0xFF182321)
 private val Mint=Color(0xFFB8F36B)
 private val Orange=Color(0xFFFF8A24)
 
+private fun auditWifiPassword(password:String):String {
+    if(password.isBlank()) return "رمزی وارد نشده است."
+    val lower=password.lowercase()
+    val common=setOf("12345678","password","password123","123456789","qwerty123","admin123","87654321","11111111","00000000")
+    var score=0
+    val findings=mutableListOf<String>()
+    if(password.length>=16) score+=40 else if(password.length>=12) score+=32 else if(password.length>=8) score+=22 else { score+=5; findings.add("طول رمز کمتر از ۸ نویسه است؛ آن را طولانی‌تر کنید.") }
+    val pools=listOf(password.any{it.isLowerCase()},password.any{it.isUpperCase()},password.any{it.isDigit()},password.any{!it.isLetterOrDigit()}).count{it}
+    score+=when(pools){4->35;3->28;2->18;else->8}
+    val uniqueRatio=password.toSet().size.toFloat()/password.length.coerceAtLeast(1)
+    score+=(uniqueRatio*25).toInt()
+    if(lower in common || lower.contains("password") || lower.contains("admin") || lower.contains("qwerty")) {
+        score-=35
+        findings.add("از واژه‌ها و الگوهای بسیار رایج استفاده شده است؛ رمز را کاملاً تغییر دهید.")
+    }
+    if(Regex("(.)\\\\1{3,}").containsMatchIn(password)) {
+        score-=15
+        findings.add("تکرار متوالی یک نویسه، حدس رمز را آسان‌تر می‌کند.")
+    }
+    if(Regex("0123|1234|2345|3456|4567|5678|6789|abcd|qwer",RegexOption.IGNORE_CASE).containsMatchIn(password)) {
+        score-=15
+        findings.add("الگوی ترتیبی یا صفحه‌کلیدی شناسایی شد.")
+    }
+    if(password.length<12) findings.add("برای Wi-Fi از عبارت عبور تصادفی و حداقل ۱۲ تا ۱۶ نویسه‌ای استفاده کنید.")
+    if(pools<3) findings.add("ترکیب حروف کوچک و بزرگ، عدد و نماد را متنوع‌تر کنید.")
+    if(uniqueRatio<0.65f) findings.add("تنوع نویسه‌ها کم است؛ از تکرار و الگوهای قابل‌پیش‌بینی پرهیز کنید.")
+    score=score.coerceIn(0,100)
+    val grade=when(score){in 0..34->"ضعیف";in 35..59->"متوسط";in 60..79->"خوب";else->"قوی"}
+    if(findings.isEmpty()) findings.add("الگوی آشکار و رایج ضعیفی شناسایی نشد؛ رمز را در جای امن نگهداری کنید.")
+    return "امتیاز امنیت: $score از ۱۰۰ • وضعیت: $grade\\n"+findings.distinct().joinToString("\\n"){"• $it"}+"\\n\\nاین امتیاز یک ارزیابی محلی و تقریبی است، نه تضمین زمان شکستن رمز."
+}
+
 
 @Composable
 private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,cc1101Ready:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onWifiSettings:()->Unit,onWifiQrScan:()->Unit,onDocs:()->Unit){
@@ -617,6 +650,8 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     var writeTarget by remember { mutableStateOf<String?>(null) }
     var writeHex by remember { mutableStateOf("") }
     var doorGuide by remember { mutableStateOf("یک عملیات را انتخاب کنید تا راهنمای مرحله‌به‌مرحله نمایش داده شود.") }
+    var wifiAuditPassword by remember { mutableStateOf("") }
+    var wifiAuditReport by remember { mutableStateOf<String?>(null) }
     fun back(){ if(selectedWifi!=null) selectedWifi=null else if(selectedBle!=null) selectedBle=null else selectedTool=null }
     BackHandler(enabled=selectedTool!=null || selectedWifi!=null || selectedBle!=null){back()}
     MaterialTheme(colorScheme=darkColorScheme(primary=Mint,secondary=Orange,background=Ink,surface=Panel)){
@@ -745,6 +780,25 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             StatusCard(connectionStatus)
                             OutlinedButton(onClick=onWifiQrScan,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("خواندن رمز از تصویر QR وای‌فای")}
                             Text("تصویر QR اشتراک‌گذاری شبکه خودتان را از گالری انتخاب کنید؛ رمز فقط از همان QR استخراج می‌شود.",color=Color.LightGray,fontSize=10.sp)
+                            Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
+                                Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+                                    Text("Wi-Fi PenTest Lab • ارزیابی رمز",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                                    Text("قدرت رمز شبکه آزمایشگاهی یا شبکه‌ای را که مالک آن هستید بررسی کنید. این آزمون آفلاین است و هیچ تلاشی برای اتصال یا حدس رمز روی شبکه انجام نمی‌دهد.",color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
+                                    OutlinedTextField(
+                                        value=wifiAuditPassword,
+                                        onValueChange={wifiAuditPassword=it;wifiAuditReport=null},
+                                        modifier=Modifier.fillMaxWidth(),
+                                        label={Text("رمز آزمایشی خودتان")},
+                                        singleLine=true,
+                                        visualTransformation=PasswordVisualTransformation()
+                                    )
+                                    Button(onClick={wifiAuditReport=auditWifiPassword(wifiAuditPassword)},modifier=Modifier.fillMaxWidth().heightIn(min=46.dp),enabled=wifiAuditPassword.isNotBlank()){
+                                        Text("تحلیل قدرت رمز")
+                                    }
+                                    Text("رمز واردشده فقط برای محاسبه در همین صفحه استفاده می‌شود و در برنامه ذخیره یا به شبکه‌ای ارسال نمی‌شود.",color=Color.Gray,fontSize=10.sp)
+                                    wifiAuditReport?.let{report->StatusCard(report)}
+                                }
+                            }
                             Text("شبکه‌های پیدا شده ("+wifiNetworks.size+")",color=Mint,fontWeight=FontWeight.Bold)
                             if(wifiNetworks.isEmpty()) EmptyPanel("هنوز شبکه‌ای پیدا نشده است","اسکن را اجرا کنید؛ نتایج به مجوزهای Android و محدودیت اسکن سیستم وابسته است.")
                             wifiNetworks.forEach{net->
