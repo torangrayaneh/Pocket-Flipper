@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -581,7 +582,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                     }else{
                     when(item.action){
                         "wifi"->{
-                            RadarPanel("رادار Wi-Fi • اسکن زنده",wifiNetworks.size,wifiNetworks.map{it.rssi},"برای شناسایی شبکه‌های اطراف، اسکن را اجرا کنید.")
+                            RadarPanel("رادار Wi-Fi • اسکن زنده",wifiNetworks.size,wifiNetworks.map{it.rssi},"برای شناسایی شبکه‌های اطراف، اسکن را اجرا کنید.",wifiNetworks.map{it.ssid})
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 Button(onClick=onWifiScan,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("شروع اسکن")}
                                 OutlinedButton(onClick={selectedWifi=null},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("پاک‌کردن انتخاب")}
@@ -604,7 +605,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             selectedWifi?.let{net->DetailCard("جزئیات شبکه انتخاب‌شده",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"اطلاعات شبکه برای بررسی و عیب‌یابی اتصال نمایش داده شده است.")}
                         }
                         "bluetooth","esp32","flipper"->{
-                            RadarPanel("رادار Bluetooth LE • اسکن زنده",bleDevices.size,bleDevices.map{it.rssi},"برای یافتن تجهیزات BLE، اسکن را اجرا کنید.")
+                            RadarPanel("رادار Bluetooth LE • اسکن زنده",bleDevices.size,bleDevices.map{it.rssi},"برای یافتن تجهیزات BLE، اسکن را اجرا کنید.",bleDevices.map{it.name})
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 Button(onClick=onBleScan,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("شروع اسکن")}
                                 OutlinedButton(onClick=onBluetoothSettings,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("تنظیمات Bluetooth")}
@@ -739,7 +740,7 @@ private fun DetailCard(title:String,name:String,details:List<String>,description
 }
 
 @Composable
-private fun RadarPanel(title:String,count:Int,levels:List<Int>,emptyText:String) {
+private fun RadarPanel(title:String,count:Int,levels:List<Int>,emptyText:String,labels:List<String> = emptyList()) {
     val sweepTransition=androidx.compose.animation.core.rememberInfiniteTransition(label="radar-sweep")
     val sweepAngle by sweepTransition.animateFloat(
         initialValue=0f,
@@ -776,6 +777,12 @@ private fun RadarPanel(title:String,count:Int,levels:List<Int>,emptyText:String)
                     val point=Offset(center.x+kotlin.math.cos(angle)*distance,center.y+kotlin.math.sin(angle)*distance)
                     drawCircle(color=Orange.copy(alpha=0.20f),radius=8.dp.toPx(),center=point)
                     drawCircle(color=Mint,radius=3.5.dp.toPx(),center=point)
+                    if(index<labels.size && index<12){
+                        val paint=android.graphics.Paint().apply{color=android.graphics.Color.WHITE;textSize=10.dp.toPx();isAntiAlias=true;setShadowLayer(2f,1f,1f,android.graphics.Color.BLACK)}
+                        val label=labels[index].take(11)
+                        val x=(point.x+9.dp.toPx()).coerceAtMost(size.width-78.dp.toPx())
+                        drawContext.canvas.nativeCanvas.drawText(label,x,point.y-5.dp.toPx(),paint)
+                    }
                 }
                 drawCircle(color=Orange,radius=4.dp.toPx(),center=center)
             }
