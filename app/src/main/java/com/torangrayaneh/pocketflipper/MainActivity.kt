@@ -814,6 +814,13 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 devices = bleDevices.map { it.name to it.address },
                                 onConnectHardware = onBleConnect
                             )
+                            RemoteCodeCompatibilityPanel(
+                                hardwareConnected = gattConnected && espRx != null,
+                                cc1101Ready = cc1101Ready,
+                                onCheckHardware = { if(espRx != null) onGattWrite(espRx.uuid,"52 46 5F 43 48 45 43 4B 0A") },
+                                onStartSignalCheck = { frequency -> if(espRx != null) onGattWrite(espRx.uuid,("RF_ARM " + frequency + "\\n").toByteArray(Charsets.UTF_8).joinToString(" ") { "%02X".format(it) }) },
+                                onStopSignalCheck = { if(espRx != null) onGattWrite(espRx.uuid,"52 46 5F 53 54 4F 50 0A") }
+                            )
                             DetailCard("مرکز تخصصی ریموت درب و کرکره","ثبت و مدیریت ریموت مجاز",listOf("تشخیص وضعیت اتصال ESP32 و CC1101","بررسی فرکانس و مدل از روی برچسب سازنده","راهنمای ثبت ریموت از مسیر Learn / Pair گیرنده","کنترل از گوشی فقط با کنترلر هوشمند سازگار"),"گوشی به‌تنهایی فرستنده Sub-GHz نیست. برای کنترل از گوشی به کنترلر یا ماژول سازگار نیاز دارید.")
                             listOf(
                                 "مشخصات ریموت" to "فرکانس، مدل و نوع پروتکل را از برچسب یا دفترچه سازنده بررسی کنید؛ تشخیص قطعی از ظاهر ممکن نیست.",
