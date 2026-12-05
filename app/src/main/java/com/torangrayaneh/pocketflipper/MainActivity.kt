@@ -1,6 +1,13 @@
 package com.torangrayaneh.pocketflipper
 
 import android.Manifest
+import android.net.Uri
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.common.InputImage
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -64,6 +71,7 @@ private data class GattCharacteristicInfo(val serviceUuid:String,val uuid:String
 
 class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var nfcAdapter:NfcAdapter?=null
+    private lateinit var wifiQrPicker:ActivityResultLauncher<String>
     private var readerActive=false
     private var status by mutableStateOf("یک ابزار را انتخاب کنید.")
     private var tools by mutableStateOf(listOf<ToolInfo>())
@@ -98,6 +106,40 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         nfcAdapter=NfcAdapter.getDefaultAdapter(this)
+        wifiQrPicker=registerForActivityResult(ActivityResultContracts.GetContent()) { uri:Uri? ->
+            if(uri==null) {
+                connectionStatus="انتخاب تصویر QR لغو شد."
+            } else {
+                connectionStatus="در حال خواندن QR تصویر..."
+                try {
+                    val image=InputImage.fromFilePath(this,uri)
+                    val scanner=BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+                    scanner.process(image)
+                        .addOnSuccessListener { codes ->
+                            val raw=codes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
+                            if(raw==null) connectionStatus="QR معتبر Wi-Fi در تصویر پیدا نشد."
+                            else {
+                                val fields=raw.removePrefix("WIFI:").split(";").mapNotNull { part ->
+                                    val i=part.indexOf(':')
+                                    if(i>0) part.substring(0,i) to part.substring(i+1).replace("\\;", ";") else null
+                                }.toMap()
+                                val ssid=fields["S"]
+                                val password=fields["P"]
+                                val security=fields["T"] ?: "نامشخص"
+                                if(raw.startsWith("WIFI:") && !ssid.isNullOrBlank() && !password.isNullOrBlank()) {
+                                    connectionStatus="QR وای‌فای خوانده شد\nنام شبکه: $ssid\nنوع امنیت: $security\nرمز عبور: $password"
+                                } else if(raw.startsWith("WIFI:") && !ssid.isNullOrBlank()) {
+                                    connectionStatus="QR وای‌فای خوانده شد\nنام شبکه: $ssid\nاین QR رمز عبور ندارد یا شبکه بدون رمز است."
+                                } else connectionStatus="این QR از نوع اشتراک‌گذاری Wi-Fi نیست."
+                            }
+                        }
+                        .addOnFailureListener { e -> connectionStatus="خواندن QR ناموفق بود: \${e.localizedMessage ?: "خطای نامشخص"}" }
+                        .addOnCompleteListener { scanner.close() }
+                } catch(e:Exception) {
+                    connectionStatus="بازکردن تصویر QR ناموفق بود: \${e.localizedMessage ?: "خطای نامشخص"}"
+                }
+            }
+        }
         val ir=getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
         val ble=packageManager.hasSystemFeature("android.hardware.bluetooth_le")
         val usb=packageManager.hasSystemFeature("android.hardware.usb.host")
@@ -139,6 +181,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                 { refreshPairedBluetoothDevices(true) }, { selectedAudioDevice=it.substringBefore("|"); connectionStatus="دستگاه ${it.substringBefore("|")} انتخاب شد. کنترل‌های رسانه روی خروجی فعال اندروید اعمال می‌شوند." },
                 { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }, { applyMediaVolume(it) }, { toggleMediaMute() }, { sendMediaKey(it) }, { refreshMediaControls() },
                 { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) },
+                { wifiQrPicker.launch("image/*") },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
             )
         }
@@ -566,7 +609,7 @@ private val Orange=Color(0xFFFF8A24)
 
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,cc1101Ready:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onWifiSettings:()->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,cc1101Ready:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onWifiSettings:()->Unit,onWifiQrScan:()->Unit,onDocs:()->Unit){
     var selectedTool by remember { mutableStateOf<ToolInfo?>(null) }
     var selectedWifi by remember { mutableStateOf<WifiNetworkInfo?>(null) }
     var selectedBle by remember { mutableStateOf<BleDeviceInfo?>(null) }
@@ -700,6 +743,8 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 OutlinedButton(onClick={selectedWifi=null},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("پاک‌کردن انتخاب")}
                             }
                             StatusCard(connectionStatus)
+                            OutlinedButton(onClick=onWifiQrScan,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("خواندن رمز از تصویر QR وای‌فای")}
+                            Text("تصویر QR اشتراک‌گذاری شبکه خودتان را از گالری انتخاب کنید؛ رمز فقط از همان QR استخراج می‌شود.",color=Color.LightGray,fontSize=10.sp)
                             Text("شبکه‌های پیدا شده ("+wifiNetworks.size+")",color=Mint,fontWeight=FontWeight.Bold)
                             if(wifiNetworks.isEmpty()) EmptyPanel("هنوز شبکه‌ای پیدا نشده است","اسکن را اجرا کنید؛ نتایج به مجوزهای Android و محدودیت اسکن سیستم وابسته است.")
                             wifiNetworks.forEach{net->
