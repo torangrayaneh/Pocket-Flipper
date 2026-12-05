@@ -7,6 +7,7 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothProfile
 import android.media.AudioManager
+import android.net.wifi.WifiManager
 import android.view.KeyEvent
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
@@ -25,6 +26,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.app.ActivityCompat
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -41,6 +43,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,6 +52,7 @@ import androidx.compose.ui.unit.sp
 
 private data class ToolInfo(val name:String,val description:String,val requirement:String,val available:Boolean?=null,val action:String="info")
 private data class BleDeviceInfo(val name:String,val address:String,val rssi:Int,val connectable:Boolean)
+private data class WifiNetworkInfo(val ssid:String,val bssid:String,val rssi:Int,val frequency:Int,val security:String)
 private data class GattCharacteristicInfo(val serviceUuid:String,val uuid:String,val properties:Int,val value:String="")
 
 class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
@@ -57,6 +62,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var tools by mutableStateOf(listOf<ToolInfo>())
     private var usbDevices by mutableStateOf(listOf<String>())
     private var bleDevices by mutableStateOf(listOf<BleDeviceInfo>())
+    private var wifiNetworks by mutableStateOf(listOf<WifiNetworkInfo>())
     private var pairedBluetoothDevices by mutableStateOf(listOf<String>())
     private var selectedAudioDevice by mutableStateOf<String?>(null)
     private var audioRouteDescription by mutableStateOf("وضعیت خروجی صوتی هنوز بررسی نشده است.")
@@ -88,6 +94,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         tools=listOf(
             ToolInfo("NFC 13.56 MHz","خواندن شناسه و فناوری تگ‌های سازگار؛ فقط داده‌های قابل‌خواندن نمایش داده می‌شود.","گوشی دارای NFC و روشن بودن آن",nfcAdapter!=null,"nfc"),
             ToolInfo("Bluetooth LE","جست‌وجوی تجهیزات BLE، اتصال GATT، خواندن و نوشتن مشخصه‌های مجاز.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
+            ToolInfo("ریموت درب و پارکینگ","بررسی سازگاری ریموت و گیرنده، راهنمای ثبت ریموت اصلی و کنترل از طریق کنترلر هوشمند مجاز.","ریموت اصلی و گیرنده سازگار یا کنترلر هوشمند دارای مجوز",true,"door"),
             ToolInfo("پل سخت‌افزاری ESP32","جست‌وجو و اتصال به برد ESP32 از طریق BLE؛ سرویس UART پروژه برای ارتباط داده استفاده می‌شود.","ESP32 با firmware مسیر hardware/esp32-platformio",false,"esp32"),
             ToolInfo("Infrared (IR)","بررسی فرستنده IR داخلی برای کنترل لوازم شخصی با پروتکل سازگار.","گوشی دارای IR blaster یا فرستنده USB جانبی",ir?.hasIrEmitter()==true,"ir"),
             ToolInfo("Sub-GHz","صفحه راه‌اندازی ماژول رادیویی و بررسی وضعیت اتصال؛ فقط تحلیل تجهیزات و سیگنال‌های مجاز.","ماژول CC1101 متصل به ESP32 و firmware اختصاصی",false,"subghz"),
@@ -103,10 +110,10 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         refreshPairedBluetoothDevices()
         setContent {
             PocketFlipperApp(
-                status, tools, connectionStatus, usbDevices, bleDevices, gattDetails, gattCharacteristics, gattConnected,
+                status, tools, connectionStatus, usbDevices, bleDevices, wifiNetworks, gattDetails, gattCharacteristics, gattConnected,
                 pairedBluetoothDevices, selectedAudioDevice, audioRouteDescription, mediaVolume, maxMediaVolume, mediaMuted,
                 selectedBleDeviceName, hasBluetoothAudioOutput,
-                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) }, { uuid, hex -> writeGattCharacteristic(uuid,hex) },
+                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { scanWifiNetworks() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) }, { uuid, hex -> writeGattCharacteristic(uuid,hex) },
                 { refreshPairedBluetoothDevices(true) }, { selectedAudioDevice=it.substringBefore("|"); connectionStatus="دستگاه ${it.substringBefore("|")} انتخاب شد. کنترل‌های رسانه روی خروجی فعال اندروید اعمال می‌شوند." },
                 { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }, { applyMediaVolume(it) }, { toggleMediaMute() }, { sendMediaKey(it) }, { refreshMediaControls() },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
@@ -116,6 +123,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
     private fun handleTool(item:ToolInfo) {
         when(item.action) {
+            "door" -> status="بخش ریموت درب: فقط راه‌اندازی و عیب‌یابی مجاز. برای ثبت ریموت از روش رسمی Learn/Pair گیرنده و دفترچه سازنده استفاده کنید؛ کپی یا بازپخش کد امنیتی انجام نمی‌شود."
             "nfc" -> startNfc()
             "bluetooth" -> beginBleScan()
             "ir" -> { val m=getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager; status=if(m?.hasIrEmitter()==true) "فرستنده IR داخلی شناسایی شد؛ برای ارسال فرمان به بانک کد و کنترل‌گر سازگار نیاز است." else "این گوشی فرستنده IR داخلی ندارد؛ از فرستنده IR USB-C/BLE سازگار استفاده کنید." }
@@ -209,6 +217,33 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             "USB device • VID %04X / PID %04X • %s".format(it.vendorId,it.productId,it.productName ?: it.deviceName)
         }
         connectionStatus=if(usbDevices.isEmpty()) "هیچ دستگاه USB شناسایی نشد؛ ماژول را با کابل OTG وصل و دوباره جست‌وجو کنید." else "دستگاه USB شناسایی شد؛ برای ارتباط سریال، درایور مناسب ماژول لازم است."
+    }
+
+    private fun scanWifiNetworks() {
+        if(ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),permissionRequestCode)
+            connectionStatus="برای نمایش نام شبکه‌های اطراف، مجوز مکان هنگام استفاده لازم است."
+            return
+        }
+        val manager=applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+        if(!manager.isWifiEnabled) {
+            connectionStatus="Wi-Fi خاموش است؛ ابتدا Wi-Fi را روشن کنید."
+            runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+            return
+        }
+        try {
+            val started=manager.startScan()
+            connectionStatus=if(started) "اسکن Wi-Fi شروع شد؛ نتایج در حال دریافت هستند." else "محدودیت اسکن Android فعال است؛ آخرین نتایج مجاز نمایش داده می‌شوند."
+            scanHandler.postDelayed({
+                try {
+                    wifiNetworks=manager.scanResults.map { result ->
+                        WifiNetworkInfo(result.SSID.ifBlank { "شبکه مخفی" },result.BSSID ?: "نامشخص",result.level,result.frequency,
+                            when { result.capabilities.contains("WPA3") -> "WPA3"; result.capabilities.contains("WPA2") -> "WPA2"; result.capabilities.contains("WPA") -> "WPA"; result.capabilities.contains("WEP") -> "WEP"; else -> "باز / نامشخص" })
+                    }.distinctBy { it.bssid }.sortedByDescending { it.rssi }.take(40)
+                    connectionStatus="اسکن Wi-Fi تمام شد: ${wifiNetworks.size} شبکه قابل مشاهده."
+                } catch(e:SecurityException) { connectionStatus="مجوز مکان برای خواندن نتایج Wi-Fi لازم است." }
+            },1800)
+        } catch(e:Exception) { connectionStatus="اسکن Wi-Fi ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
     }
 
     private fun beginBleScan() {
@@ -438,7 +473,7 @@ private val Mint=Color(0xFFB8F36B)
 private val Orange=Color(0xFFFF8A24)
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onDocs:()->Unit){
     var page by remember { mutableStateOf("نتایج") }
     var category by remember { mutableStateOf("همه") }
     var showAbout by remember { mutableStateOf(false) }
@@ -476,8 +511,8 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             if(selectedTool==null){
                 Spacer(Modifier.height(7.dp))
                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(onClick=onBleScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("اسکن Bluetooth")}
-                    OutlinedButton(onClick=onUsbScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("جست‌وجوی USB")}
+                    Button(onClick=onWifiScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("رادار Wi-Fi")}
+                    OutlinedButton(onClick=onBleScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("رادار Bluetooth")}
                 }
                 Card(Modifier.fillMaxWidth().padding(top=7.dp),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
                     Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
@@ -490,6 +525,17 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             if(selectedTool!=null){
                 val item=selectedTool!!
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=8.dp)){
+                    if(item.action=="door") {
+                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
+                            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                                Text("راهنمای ساده ریموت درب",color=Mint,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Text("۱) مدل ریموت و فرکانس درج‌شده روی بدنه را بررسی کنید.\n۲) مدل گیرنده یا برد کنترل درب را از برچسب آن بخوانید.\n۳) برای افزودن ریموت جدید، فقط از روش رسمی Pair/Learn سازنده و با اجازه مالک استفاده کنید.\n۴) برای کنترل از راه دور، از رله هوشمند سازگار با ورودی فرمان گیرنده استفاده کنید.",color=Color.White,fontSize=12.sp)
+                                Text("قابلیت‌های قابل ارائه در این نسخه",color=Orange,fontWeight=FontWeight.Bold)
+                                Text("• تشخیص نیاز به ماژول IR یا RF و بررسی سازگاری\n• راهنمای اتصال کنترلر هوشمند\n• عیب‌یابی باتری، برد و گیرنده\n• آموزش ثبت ریموت اصلی از مسیر رسمی سازنده",color=Color.LightGray,fontSize=12.sp)
+                                Text("امنیت: دریافت، استخراج، کپی یا بازپخش کدهای بازکننده درب و دورزدن Rolling Code در برنامه فعال نیست.",color=Orange,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                            }
+                        }
+                    }
                     Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
                         Column(Modifier.fillMaxWidth().padding(16.dp)){
                             Text(item.description,color=Color.White,fontSize=14.sp)
@@ -507,6 +553,20 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             } else if(page=="نتایج"){
                 Text("نتایج شناسایی",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(vertical=4.dp))
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=10.dp)){
+                    item { RadarPanel(title="رادار Bluetooth LE",count=bleDevices.size,levels=bleDevices.map { it.rssi },emptyText="برای یافتن تجهیزات، اسکن Bluetooth را اجرا کنید.") }
+                    item { RadarPanel(title="رادار Wi-Fi",count=wifiNetworks.size,levels=wifiNetworks.map { it.rssi },emptyText="برای یافتن شبکه‌های اطراف، رادار Wi-Fi را اجرا کنید.") }
+                    if(wifiNetworks.isNotEmpty()) {
+                        item { Text("شبکه‌های Wi-Fi شناسایی‌شده",color=Orange,fontWeight=FontWeight.Bold) }
+                        items(wifiNetworks,key={it.bssid}) { net ->
+                            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(net.ssid,color=Mint,fontWeight=FontWeight.Bold); Text("${net.rssi} dBm",color=Color.White) }
+                                    Text("${net.frequency} MHz • ${net.security}",color=Color.LightGray,fontSize=11.sp)
+                                    Text(net.bssid,color=Color.Gray,fontSize=10.sp)
+                                }
+                            }
+                        }
+                    }
                     if(usbDevices.isNotEmpty()){
                         item { Text("دستگاه‌های USB",color=Orange,fontWeight=FontWeight.Bold) }
                         items(usbDevices){device->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){Text(device,color=Color.White,modifier=Modifier.fillMaxWidth().padding(14.dp),fontSize=13.sp)}}
@@ -670,3 +730,33 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     if(writeTarget!=null) AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column { Text("UUID: "+writeTarget,color=Color.LightGray,fontSize=11.sp); OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز (مثلاً 01 A0 FF)")},singleLine=true) }},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
     if(showAbout) AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
 }
+
+@Composable
+private fun RadarPanel(title:String,count:Int,levels:List<Int>,emptyText:String) {
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+                Text(title,color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                Text("$count مورد",color=Orange,fontSize=11.sp)
+            }
+            Canvas(Modifier.fillMaxWidth().height(190.dp)) {
+                val center=Offset(size.width/2f,size.height/2f)
+                val radius=(size.minDimension/2f)-12.dp.toPx()
+                for(i in 1..3) drawCircle(color=Mint.copy(alpha=0.20f),radius=radius*i/3f,center=center,style=Stroke(width=1.dp.toPx()))
+                drawLine(Mint.copy(alpha=0.25f),Offset(center.x-radius,center.y),Offset(center.x+radius,center.y),1.dp.toPx())
+                drawLine(Mint.copy(alpha=0.25f),Offset(center.x,center.y-radius),Offset(center.x,center.y+radius),1.dp.toPx())
+                levels.take(24).forEachIndexed { index,rssi ->
+                    val strength=((rssi+100).coerceIn(0,70)/70f)
+                    val distance=radius*(1f-strength*0.72f)
+                    val angle=(index*2.39996f)-1.2f
+                    val point=Offset(center.x+kotlin.math.cos(angle)*distance,center.y+kotlin.math.sin(angle)*distance)
+                    drawCircle(color=Orange.copy(alpha=0.20f),radius=8.dp.toPx(),center=point)
+                    drawCircle(color=Mint,radius=3.5.dp.toPx(),center=point)
+                }
+                drawCircle(color=Orange,radius=4.dp.toPx(),center=center)
+            }
+            Text(if(count==0) emptyText else "نقاط رادار بر اساس قدرت سیگنال مرتب شده‌اند؛ برای جزئیات، فهرست نتایج را ببینید.",color=Color.LightGray,fontSize=10.sp)
+        }
+    }
+}
+
