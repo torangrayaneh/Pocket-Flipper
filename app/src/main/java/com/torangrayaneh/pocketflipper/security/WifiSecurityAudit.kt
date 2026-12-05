@@ -68,8 +68,8 @@ object WifiSecurityAudit {
             null -> add("WIFI-FIRMWARE-UNKNOWN", "نسخه firmware بررسی نشده", FindingSeverity.LOW, "نسخه از اسکن Wi-Fi قابل تشخیص نیست.", "نسخه روتر را با آخرین نسخه رسمی سازنده مقایسه کنید.")
             true -> add("WIFI-FIRMWARE-CURRENT", "firmware به‌روز است", FindingSeverity.INFO, "به‌روزبودن تأیید شده است.", "اعلان‌های امنیتی سازنده را دنبال کنید.")
         }
-        val deduction = findings.sumOf {
-            when (it.severity) {
+        val deduction = findings.fold(0) { total, finding ->
+            total + when (finding.severity) {
                 FindingSeverity.CRITICAL -> 35
                 FindingSeverity.HIGH -> 20
                 FindingSeverity.MEDIUM -> 10
