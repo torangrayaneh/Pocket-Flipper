@@ -147,10 +147,7 @@ fun RemoteLearningScreen(
                 }
                 else -> {
                     Text("۵. ذخیره و آزمایش", color = RemoteMint, fontWeight = FontWeight.Bold)
-                    Text("نام: $remoteName
-نوع: $selectedType
-مدل گیرنده: ${brandModel.ifBlank { "ثبت نشده" }}
-فرکانس انتخابی: $frequency", color = Color.White, fontSize = 12.sp, lineHeight = 19.sp)
+                    Text("نام: $remoteName\\nنوع: $selectedType\\nمدل گیرنده: ${brandModel.ifBlank { "ثبت نشده" }}\\nفرکانس انتخابی: $frequency", color = Color.White, fontSize = 12.sp, lineHeight = 19.sp)
                     Text("اکنون عملکرد ریموت جدید را از فاصله امن آزمایش کنید. مسیر حرکت درب را خالی نگه دارید و عملکرد توقف و حسگر مانع را بررسی کنید.", color = Color.LightGray, fontSize = 11.sp, lineHeight = 17.sp)
                     Button(onClick = {
                         val array = runCatching { JSONArray(prefs.getString("profiles", "[]") ?: "[]") }.getOrDefault(JSONArray())
