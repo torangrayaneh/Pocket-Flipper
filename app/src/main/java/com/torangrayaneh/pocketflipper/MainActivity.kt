@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         val ble=packageManager.hasSystemFeature("android.hardware.bluetooth_le")
         val usb=packageManager.hasSystemFeature("android.hardware.usb.host")
         tools=listOf(
+            ToolInfo("Wi-Fi","اسکن شبکه‌های اطراف، نمایش SSID و BSSID، قدرت سیگنال، فرکانس و نوع امنیت برای عیب‌یابی شبکه‌های مجاز.","Wi-Fi داخلی گوشی و مجوزهای لازم",true,"wifi"),
             ToolInfo("NFC 13.56 MHz","خواندن شناسه و فناوری تگ‌های سازگار؛ فقط داده‌های قابل‌خواندن نمایش داده می‌شود.","گوشی دارای NFC و روشن بودن آن",nfcAdapter!=null,"nfc"),
             ToolInfo("Bluetooth LE","جست‌وجوی تجهیزات BLE، اتصال GATT، خواندن و نوشتن مشخصه‌های مجاز.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
             ToolInfo("ریموت درب و پارکینگ","بررسی سازگاری ریموت و گیرنده، راهنمای ثبت ریموت اصلی و کنترل از طریق کنترلر هوشمند مجاز.","ریموت اصلی و گیرنده سازگار یا کنترلر هوشمند دارای مجوز",true,"door"),
