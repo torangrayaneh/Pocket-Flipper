@@ -599,20 +599,13 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                         if(!gattConnected && dev.connectable) Button(onClick={onBleConnect(dev.address)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("اتصال به دستگاه")}
                         if(gattConnected){
                             Text("سرویس‌ها و عملیات دستگاه",color=Mint,fontWeight=FontWeight.Bold)
-                            gattDetails.forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}
-                            gattCharacteristics.forEach{ch->
-                                Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){
-                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                        Text(gattUuidName(ch.uuid)+"\n"+ch.uuid,color=Mint,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                                        Text("سرویس: "+gattUuidName(ch.serviceUuid)+" • "+ch.serviceUuid,color=Color.LightGray,fontSize=9.sp)
-                                        Text("ویژگی‌ها: "+ch.properties,color=Orange,fontSize=10.sp)
-                                        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                                            if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("خواندن")}
-                                            if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0) OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""}){Text("نوشتن داده")}
-                                            if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0) OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("اعلان")}
-                                        }
-                                    }
-                                }
+                            Text("هر سرویس یک گروه مستقل است. فقط دکمه‌هایی فعال‌اند که خود دستگاه پشتیبانی آن‌ها را اعلام کرده باشد.",color=Color.LightGray,fontSize=11.sp)
+                            gattCharacteristics.groupBy { it.serviceUuid }.forEach { (serviceUuid, chars) ->
+                                GattServiceCard(serviceUuid,chars,
+                                    onRead={onGattTest(it)},
+                                    onWrite={uuid->writeTarget=uuid;writeHex=""},
+                                    onNotify={onGattTest(it)}
+                                )
                             }
                             OutlinedButton(onClick=onBleDisconnect,modifier=Modifier.fillMaxWidth()){Text("قطع اتصال")}
                         }
@@ -675,19 +668,12 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                         OutlinedButton(onClick={onGattWrite(rx.uuid,"48 45 4C 50 0A")},modifier=Modifier.weight(1f)){Text("راهنما")}
                                     }
                                 }
-                                gattCharacteristics.forEach{ch->
-                                    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){
-                                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                            Text(ch.uuid,color=Mint,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                                            Text("سرویس: "+ch.serviceUuid,color=Color.LightGray,fontSize=9.sp)
-                                            Text("عملیات اعلام‌شده: "+buildList{if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن");if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن");if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)add("اعلان")}.joinToString("، "),color=Orange,fontSize=10.sp)
-                                            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                                                if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("خواندن")}
-                                                if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""}){Text("نوشتن داده")}
-                                                if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("اعلان")}
-                                            }
-                                        }
-                                    }
+                                gattCharacteristics.groupBy { it.serviceUuid }.forEach { (serviceUuid, chars) ->
+                                    GattServiceCard(serviceUuid,chars,
+                                        onRead={onGattTest(it)},
+                                        onWrite={uuid->writeTarget=uuid;writeHex=""},
+                                        onNotify={onGattTest(it)}
+                                    )
                                 }
                                 OutlinedButton(onClick=onBleDisconnect,modifier=Modifier.fillMaxWidth()){Text("قطع اتصال")}
                             }else if(selectedBle!=null){
@@ -751,6 +737,101 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     }
     if(writeTarget!=null)AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column{Text("UUID: "+writeTarget,color=Color.LightGray,fontSize=11.sp);OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز")},singleLine=true)}},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
     if(showAbout)AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
+}
+
+@Composable
+private fun GattServiceCard(
+    serviceUuid:String,
+    characteristics:List<GattCharacteristicInfo>,
+    onRead:(String)->Unit,
+    onWrite:(String)->Unit,
+    onNotify:(String)->Unit
+){
+    var showTechnical by remember(serviceUuid) { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color(0xFF1B2A27)),shape=RoundedCornerShape(15.dp)){
+        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
+            Text(gattUuidName(serviceUuid),color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+            Text(gattServiceDescription(serviceUuid),color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
+            Text("${characteristics.size} مشخصه شناسایی‌شده",color=Orange,fontSize=10.sp)
+            characteristics.forEach { ch ->
+                GattCharacteristicCard(ch,onRead,onWrite,onNotify)
+            }
+            TextButton(onClick={showTechnical=!showTechnical}){
+                Text(if(showTechnical)"پنهان‌کردن شناسه فنی" else "نمایش UUID فنی سرویس",color=Color.Gray,fontSize=10.sp)
+            }
+            if(showTechnical) Text(serviceUuid,color=Color.Gray,fontSize=9.sp)
+        }
+    }
+}
+
+@Composable
+private fun GattCharacteristicCard(
+    ch:GattCharacteristicInfo,
+    onRead:(String)->Unit,
+    onWrite:(String)->Unit,
+    onNotify:(String)->Unit
+){
+    var showHelp by remember(ch.uuid) { mutableStateOf(false) }
+    var showUuid by remember(ch.uuid) { mutableStateOf(false) }
+    val canRead=ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0
+    val canWrite=ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0
+    val canNotify=ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0
+    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)){
+        Column(Modifier.fillMaxWidth().padding(11.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+            Text(gattUuidName(ch.uuid),color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)
+            Text(gattCharacteristicDescription(ch.uuid),color=Color.LightGray,fontSize=10.sp,lineHeight=15.sp)
+            val operations=buildList {
+                if(canRead)add("خواندن")
+                if(canWrite)add("نوشتن")
+                if(canNotify)add("اعلان زنده")
+            }
+            Text(if(operations.isEmpty())"عملیات عمومی قابل اجرا اعلام نشده" else "قابلیت‌ها: "+operations.joinToString(" • "),color=Orange,fontSize=10.sp)
+            if(ch.value.isNotBlank()) {
+                Text("آخرین داده دریافتی",color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                Text(ch.value,color=Color.White,fontSize=11.sp)
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                if(canRead) OutlinedButton(onClick={onRead(ch.uuid)},modifier=Modifier.weight(1f)){Text("خواندن")}
+                if(canWrite) OutlinedButton(onClick={onWrite(ch.uuid)},modifier=Modifier.weight(1f)){Text("نوشتن")}
+                if(canNotify) OutlinedButton(onClick={onNotify(ch.uuid)},modifier=Modifier.weight(1f)){Text("اعلان")}
+            }
+            TextButton(onClick={showHelp=!showHelp}){
+                Text(if(showHelp)"بستن راهنما" else "این دکمه‌ها چه کاری می‌کنند؟",color=Mint,fontSize=10.sp)
+            }
+            if(showHelp){
+                if(canRead) Text("• خواندن: مقدار فعلی این مشخصه را از دستگاه می‌گیرد.",color=Color.LightGray,fontSize=10.sp)
+                if(canWrite) Text("• نوشتن: داده مستندشده سازنده را ارسال می‌کند؛ مقدار تصادفی نفرستید.",color=Color.LightGray,fontSize=10.sp)
+                if(canNotify) Text("• اعلان: دریافت تغییرات بعدی دستگاه را فعال می‌کند؛ برای توقف اعلان دوباره همین دکمه را بزنید.",color=Color.LightGray,fontSize=10.sp)
+                if(operations.isEmpty()) Text("این مشخصه فقط توسط دستگاه معرفی شده و عملیات عمومی استانداردی برای آن در دسترس نیست.",color=Color.LightGray,fontSize=10.sp)
+            }
+            TextButton(onClick={showUuid=!showUuid}){
+                Text(if(showUuid)"پنهان‌کردن UUID" else "شناسه فنی",color=Color.Gray,fontSize=9.sp)
+            }
+            if(showUuid) Text("Characteristic: ${ch.uuid}\nService: ${ch.serviceUuid}",color=Color.Gray,fontSize=9.sp)
+        }
+    }
+}
+
+private fun gattServiceDescription(uuid:String):String = when(uuid.lowercase()){
+    "6e400001-b5a3-f393-e0a9-e50e24dcca9e" -> "کانال ارتباط سریال برای تبادل فرمان و پاسخ با بردهایی که از Nordic UART استفاده می‌کنند."
+    "00001800-0000-1000-8000-00805f9b34fb" -> "اطلاعات پایه دستگاه و ویژگی‌های عمومی ارتباط Bluetooth."
+    "00001801-0000-1000-8000-00805f9b34fb" -> "مدیریت تغییرات ساختار سرویس‌ها و مشخصه‌های GATT."
+    "0000180a-0000-1000-8000-00805f9b34fb" -> "اطلاعات شناسایی مانند سازنده، مدل و نسخه سخت‌افزار یا نرم‌افزار."
+    "0000180f-0000-1000-8000-00805f9b34fb" -> "وضعیت باتری دستگاه، در صورت پشتیبانی."
+    "0000180d-0000-1000-8000-00805f9b34fb" -> "داده‌های ضربان قلب در تجهیزات سازگار."
+    else -> "مجموعه‌ای از مشخصه‌ها و عملیات اعلام‌شده توسط همین دستگاه؛ قابلیت واقعی هر مورد در کارت زیر مشخص شده است."
+}
+
+private fun gattCharacteristicDescription(uuid:String):String = when(uuid.lowercase()){
+    "6e400002-b5a3-f393-e0a9-e50e24dcca9e" -> "دریافت فرمان یا داده از برنامه روی برد سازگار (کانال RX)."
+    "6e400003-b5a3-f393-e0a9-e50e24dcca9e" -> "دریافت پاسخ و داده‌های ارسالی برد در برنامه (کانال TX)."
+    "00002a00-0000-1000-8000-00805f9b34fb" -> "نام عمومی دستگاه Bluetooth."
+    "00002a01-0000-1000-8000-00805f9b34fb" -> "شناسه ظاهر یا نوع دستگاه."
+    "00002a05-0000-1000-8000-00805f9b34fb" -> "اعلان تغییرات ساختار سرویس‌های GATT."
+    "00002a19-0000-1000-8000-00805f9b34fb" -> "درصد تقریبی شارژ باتری دستگاه."
+    "00002a29-0000-1000-8000-00805f9b34fb" -> "نام سازنده دستگاه."
+    "00002a24-0000-1000-8000-00805f9b34fb" -> "شماره مدل دستگاه."
+    else -> "کاربرد این مشخصه توسط سازنده تعیین می‌شود؛ پیش از نوشتن، قالب داده را از مستندات دستگاه بررسی کنید."
 }
 
 private fun gattUuidName(uuid:String):String = when(uuid.lowercase()) {
