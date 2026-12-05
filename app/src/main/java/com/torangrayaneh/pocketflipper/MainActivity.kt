@@ -25,6 +25,7 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.core.animateFloat
 import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
