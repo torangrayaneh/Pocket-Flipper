@@ -45,3 +45,32 @@ The same commands work in the USB serial monitor at 115200 baud. This protocol i
 - Use USB-OTG or a properly level-shifted/protected interface.
 - Confirm the devkit's logic voltage and pinout before connecting external circuits.
 - Do not connect 5 V to ESP32 GPIO.
+
+
+## CC1101 carrier-activity monitor (receive-only)
+
+The firmware provides a basic **carrier-activity-only** monitor for authorized bench testing. It reports frequency and RSSI (signal strength), but deliberately does not decode, save, clone, or replay remote-control payloads or rolling-code material.
+
+### Default classic ESP32 DevKit wiring
+
+| CC1101 | ESP32 DevKit |
+|---|---:|
+| SCK | GPIO 18 |
+| MISO | GPIO 19 |
+| MOSI | GPIO 23 |
+| CSN | GPIO 5 |
+| GDO0 | GPIO 4 |
+| GDO2 | GPIO 2 |
+| VCC | 3.3 V only |
+| GND | GND |
+
+Pinouts differ across boards. Change the `PF_CC1101_*` build definitions for your exact board before wiring. Never apply 5 V to CC1101 or ESP32 GPIO. ESP32-S3 boards require a pin map confirmed against the exact devkit; do not assume classic ESP32 pins.
+
+### Commands
+
+- `RF_STATUS` — report module and listening status.
+- `RF_ARM 433.92` — listen for carrier activity on the selected frequency.
+- `RF_STOP` — stop listening.
+- `RF_ACTIVITY` notifications include only frequency and RSSI; payload capture is disabled.
+
+This is **not** a universal one-press remote copier. A detected carrier does not identify a valid protocol or make a replacement transmitter. For rolling-code vehicles, gates, and access systems, enroll a manufacturer-approved transmitter using the official receiver/vehicle procedure. Frequency use and transmit permissions vary by country; this firmware feature is receive-only.
