@@ -303,16 +303,16 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                         if(scanStarted) "اسکن تمام شد اما شبکه‌ای گزارش نشد؛ مجوز مکان، روشن‌بودن مکان و فاصله از روتر را بررسی کنید."
                         else "نتیجه تازه‌ای در دسترس نیست؛ Android اسکن Wi-Fi را محدود کرده است. کمی بعد دوباره تلاش کنید."
                     } else {
-                        "اسکن Wi-Fi تمام شد: \${wifiNetworks.size} شبکه • مرتب‌شده بر اساس قدرت سیگنال\${if(scanStarted) "" else " • ممکن است نتایج ذخیره‌شده باشند"}."
+                        "اسکن Wi-Fi تمام شد: ${wifiNetworks.size} شبکه • مرتب‌شده بر اساس قدرت سیگنال${if(scanStarted) "" else " • ممکن است نتایج ذخیره‌شده باشند"}."
                     }
                 } catch(e:SecurityException) {
                     connectionStatus="دسترسی به نتایج Wi-Fi رد شد؛ مجوز مکان را بررسی کنید."
                 } catch(e:Exception) {
-                    connectionStatus="خواندن نتایج Wi-Fi ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+                    connectionStatus="خواندن نتایج Wi-Fi ناموفق بود: ${e.message ?: "خطای نامشخص"}"
                 }
             },2200)
         } catch(e:Exception) {
-            connectionStatus="اسکن Wi-Fi ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+            connectionStatus="اسکن Wi-Fi ناموفق بود: ${e.message ?: "خطای نامشخص"}"
         }
     }
 
