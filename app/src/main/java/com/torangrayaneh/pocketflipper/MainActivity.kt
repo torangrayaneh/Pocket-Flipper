@@ -24,7 +24,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.background
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -35,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
@@ -324,6 +327,7 @@ private val Orange=Color(0xFFFF8A24)
 
 @Composable
 private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onDocs:()->Unit){
+    var page by remember { mutableStateOf("نتایج") }
     var category by remember { mutableStateOf("همه") }
     var showAbout by remember { mutableStateOf(false) }
     var selectedTool by remember { mutableStateOf<ToolInfo?>(null) }
@@ -332,115 +336,143 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     var writeHex by remember { mutableStateOf("") }
     val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
     fun group(item:ToolInfo):String = when {
-        item.name.contains("NFC") || item.name.contains("IR") || item.name.contains("مادون") -> "امکانات گوشی"
+        item.name.contains("NFC") || item.name.contains("IR") -> "امکانات گوشی"
         item.name.contains("Bluetooth") || item.name.contains("USB") || item.name.contains("ESP32") -> "ارتباطات"
         item.name.contains("Sub-GHz") || item.name.contains("RFID") || item.name.contains("iButton") -> "ماژول‌های جانبی"
         item.name.contains("GPIO") || item.name.contains("I2C") -> "توسعه و عیب‌یابی"
         else -> "دستگاه Flipper"
     }
     val visible=tools.filter { (category=="همه" || group(it)==category) && (searchQuery.isBlank() || it.name.contains(searchQuery,true) || it.description.contains(searchQuery,true) || it.requirement.contains(searchQuery,true)) }
+    fun goBack(){ when { selectedTool!=null -> selectedTool=null; page=="ابزارها" -> page="نتایج"; category!="همه" -> category="همه"; searchQuery.isNotBlank() -> searchQuery=""; else -> page="نتایج" } }
+    BackHandler(enabled=selectedTool!=null || page!="نتایج" || category!="همه" || searchQuery.isNotBlank()){goBack()}
     MaterialTheme(colorScheme=darkColorScheme(primary=Mint,secondary=Orange,background=Ink,surface=Panel)){
-        Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal=16.dp,vertical=10.dp)){
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+        Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal=14.dp,vertical=7.dp)
+            .pointerInput(selectedTool,page,category,searchQuery){
+                var distance=0f
+                detectHorizontalDragGestures(onHorizontalDrag={_,amount->distance+=amount},onDragEnd={if(distance>90f)goBack();distance=0f},onDragCancel={distance=0f})
+            }){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                 Column {
-                    Text("POCKET FLIPPER",color=Orange,fontSize=13.sp,fontWeight=FontWeight.Black,letterSpacing=2.sp)
-                    Text("مرکز ابزارهای سخت‌افزاری",color=Color.White,fontSize=22.sp,fontWeight=FontWeight.Bold)
-                    Text("مدیریت امکانات گوشی و ماژول‌ها",color=Color.LightGray,fontSize=12.sp)
+                    Text("POCKET FLIPPER",color=Orange,fontSize=12.sp,fontWeight=FontWeight.Black,letterSpacing=2.sp)
+                    Text(if(selectedTool!=null) selectedTool!!.name else if(page=="نتایج") "مرکز نتایج و اتصال" else "مرکز ابزارهای سخت‌افزاری",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
                 }
-                TextButton(onClick={showAbout=true}){Text("درباره",color=Mint)}
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    if(selectedTool!=null || page!="نتایج") TextButton(onClick={goBack()}){Text("بازگشت",color=Orange)}
+                    TextButton(onClick={showAbout=true}){Text("درباره",color=Mint)}
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
-                Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()).padding(13.dp)){
-                    Text("اتصال و شناسایی",color=Mint,fontWeight=FontWeight.Bold)
-                    Text(connectionStatus,color=Color.LightGray,fontSize=12.sp,modifier=Modifier.padding(top=4.dp))
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                        Button(onClick=onUsbScan,modifier=Modifier.weight(1f)){Text("جست‌وجوی USB",fontSize=12.sp)}
-                        Button(onClick=onBleScan,modifier=Modifier.weight(1f)){Text("اسکن Bluetooth",fontSize=12.sp)}
+            if(selectedTool==null){
+                Spacer(Modifier.height(7.dp))
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Button(onClick=onBleScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("اسکن Bluetooth")}
+                    OutlinedButton(onClick=onUsbScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("جست‌وجوی USB")}
+                }
+                Card(Modifier.fillMaxWidth().padding(top=7.dp),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
+                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                        Text(connectionStatus,color=Color.LightGray,fontSize=11.sp,maxLines=2,modifier=Modifier.weight(1f))
+                        if(gattConnected) TextButton(onClick=onBleDisconnect){Text("قطع",color=Orange)}
                     }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if(selectedTool!=null){
+                val item=selectedTool!!
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=8.dp)){
+                    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
+                        Column(Modifier.fillMaxWidth().padding(16.dp)){
+                            Text(item.description,color=Color.White,fontSize=14.sp)
+                            Spacer(Modifier.height(12.dp))
+                            Text("وضعیت پشتیبانی",color=Orange,fontWeight=FontWeight.Bold)
+                            Text(if(item.available==true) "قابلیت پایه روی گوشی شناسایی شده است؛ عملکرد کامل به شرایط سخت‌افزار و مجوزها بستگی دارد." else "برای اجرای واقعی به سخت‌افزار یا درایور جانبی نیاز است.",color=Color.LightGray,fontSize=13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("سخت‌افزار موردنیاز",color=Orange,fontWeight=FontWeight.Bold)
+                            Text(item.requirement,color=Color.LightGray,fontSize=13.sp)
+                            Spacer(Modifier.height(16.dp))
+                            Button(onClick={onSelect(item)},modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){Text("اجرای / بررسی")}
+                        }
+                    }
+                }
+            } else if(page=="نتایج"){
+                Text("نتایج شناسایی",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(vertical=4.dp))
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=10.dp)){
                     if(usbDevices.isNotEmpty()){
-                        Text("USB",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp)
-                        usbDevices.take(3).forEach{Text(it,color=Color.LightGray,fontSize=11.sp)}
+                        item { Text("دستگاه‌های USB",color=Orange,fontWeight=FontWeight.Bold) }
+                        items(usbDevices){device->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){Text(device,color=Color.White,modifier=Modifier.fillMaxWidth().padding(14.dp),fontSize=13.sp)}}
                     }
-                    if(bleDevices.isNotEmpty()){
-                        Text("دستگاه‌های BLE: "+bleDevices.size+" دستگاه یکتا • قابل‌اتصال: "+bleDevices.count{it.connectable},color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=6.dp))
-                        bleDevices.take(10).forEach{d->Card(Modifier.fillMaxWidth().then(if(d.connectable) Modifier.clickable{onBleConnect(d.address)} else Modifier),colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(10.dp)){Column(Modifier.padding(9.dp)){Text(d.name+" • "+d.rssi+" dBm",color=if(d.connectable) Mint else Orange,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(d.address+"  — "+if(d.connectable) "قابل‌اتصال؛ لمس برای اتصال GATT" else "Beacon / غیرقابل‌اتصال",color=Color.LightGray,fontSize=10.sp)}}}
-                        if(bleDevices.none{it.connectable}) Text("در این اسکن دستگاه قابل‌اتصال پیدا نشد؛ موارد بالا فقط Beacon هستند یا اتصال را اعلام نمی‌کنند.",color=Orange,fontSize=11.sp)
-                        if(bleDevices.size>10) Text("و "+(bleDevices.size-10)+" دستگاه دیگر",color=Color.Gray,fontSize=10.sp)
-                        if(gattConnected || gattDetails.isNotEmpty()) {
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){ Text("سرویس‌ها و مشخصه‌های GATT",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp); if(gattConnected) TextButton(onClick=onBleDisconnect){Text("قطع اتصال",color=Orange)} }
-                            gattDetails.take(35).forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}
-                            gattCharacteristics.take(16).forEach { ch ->
-                                Card(Modifier.fillMaxWidth().padding(top=4.dp),colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(9.dp)) {
-                                    Column(Modifier.padding(8.dp)) {
-                                        Text(ch.uuid,color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold)
-                                        Text("سرویس: ${ch.serviceUuid}",color=Color.LightGray,fontSize=9.sp)
-                                        Text("ویژگی‌ها: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0)add("Notify"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0)add("Indicate") }.joinToString("، ").ifEmpty { "بدون عملیات عمومی" },color=Color.LightGray,fontSize=9.sp)
-                                        if(ch.value.isNotBlank()) Text("مقدار: ${ch.value}",color=Color.White,fontSize=10.sp)
-                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                            Button(onClick={onGattTest(ch.uuid)},modifier=Modifier.weight(1f).heightIn(min=40.dp)) { Text(if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) "خواندن / آزمایش" else "آزمایش اعلان",fontSize=10.sp) }
-                                            if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0) OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""},modifier=Modifier.weight(1f).heightIn(min=40.dp)) { Text("نوشتن هگز",fontSize=10.sp) }
-                                        }
-                                    }
+                    item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("دستگاه‌های Bluetooth LE",color=Orange,fontWeight=FontWeight.Bold,fontSize=14.sp);Text(bleDevices.size.toString()+" مورد",color=Color.LightGray,fontSize=11.sp)} }
+                    if(bleDevices.isEmpty()) item {
+                        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
+                            Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                Text("هنوز نتیجه‌ای ثبت نشده است",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)
+                                Text("برای مشاهده دستگاه‌های اطراف، اسکن Bluetooth را اجرا کنید.",color=Color.LightGray,fontSize=12.sp)
+                                Button(onClick=onBleScan,modifier=Modifier.padding(top=12.dp)){Text("شروع اسکن")}
+                            }
+                        }
+                    }
+                    items(bleDevices,key={it.address}){d->
+                        Card(Modifier.fillMaxWidth().then(if(d.connectable) Modifier.clickable{onBleConnect(d.address)} else Modifier),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
+                            Column(Modifier.padding(15.dp)){
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                                    Text(d.name,color=if(d.connectable) Mint else Orange,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
+                                    Text(d.rssi.toString()+" dBm",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold)
+                                }
+                                Text(d.address,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+                                Text(if(d.connectable) "قابل اتصال • لمس برای اتصال GATT" else "Beacon • غیرقابل اتصال",color=if(d.connectable) Mint else Color.Gray,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+                            }
+                        }
+                    }
+                    if(bleDevices.isNotEmpty() && bleDevices.none{it.connectable}) item { Text("در این اسکن دستگاه قابل‌اتصال پیدا نشد؛ Beaconها امکان اتصال GATT ندارند.",color=Orange,fontSize=11.sp) }
+                    if(gattDetails.isNotEmpty()){
+                        item { Text("سرویس‌های GATT",color=Orange,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=8.dp)) }
+                        items(gattDetails){row->Text(row,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(8.dp)).padding(9.dp))}
+                    }
+                    items(gattCharacteristics,key={it.uuid}){ch->
+                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){
+                            Column(Modifier.padding(12.dp)){
+                                Text(ch.uuid,color=Mint,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                                Text("سرویس: "+ch.serviceUuid,color=Color.LightGray,fontSize=10.sp)
+                                Text("ویژگی‌ها: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0)add("Notify"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0)add("Indicate") }.joinToString("، ").ifEmpty { "بدون عملیات عمومی" },color=Color.LightGray,fontSize=10.sp)
+                                if(ch.value.isNotBlank()) Text("مقدار: "+ch.value,color=Color.White,fontSize=11.sp)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) Button(onClick={onGattTest(ch.uuid)},modifier=Modifier.weight(1f)){Text("خواندن")}
+                                    if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0) OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""},modifier=Modifier.weight(1f)){Text("نوشتن هگز")}
+                                    if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0) OutlinedButton(onClick={onGattTest(ch.uuid)},modifier=Modifier.weight(1f)){Text("اعلان")}
                                 }
                             }
-                            if(gattCharacteristics.size>16) Text("نمایش ۱۶ مورد از ${gattCharacteristics.size} مشخصه؛ برای جلوگیری از کندی رابط کاربری فهرست محدود شده است.",color=Color.Gray,fontSize=10.sp,modifier=Modifier.padding(top=6.dp))
                         }
                     }
                 }
-            }
-            Spacer(Modifier.height(9.dp))
-            Text("وضعیت ابزار",color=Mint,fontWeight=FontWeight.Bold,fontSize=13.sp)
-            Text(status,color=Color.LightGray,fontSize=12.sp,modifier=Modifier.padding(top=3.dp))
-            Spacer(Modifier.height(9.dp))
-            Text("دسته‌بندی قابلیت‌ها",color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp)
-            OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.fillMaxWidth().padding(top=6.dp),singleLine=true,label={Text("جست‌وجوی قابلیت")},placeholder={Text("مثلاً NFC، ESP32، RFID")})
-            Text("${visible.size} قابلیت",color=Color.Gray,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                categories.forEach{cat->FilterChip(selected=category==cat,onClick={category=cat},label={Text(cat,fontSize=11.sp)})}
-            }
-            LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=7.dp)){
-                items(visible,key={it.name}){item->
-                    Card(Modifier.fillMaxWidth().clickable{selectedTool=item},colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
-                        Column(Modifier.padding(13.dp)){
-                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                                Text(item.name,color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
-                                Text(if(item.available==true)"قابلیت داخلی" else "ماژول/درایور لازم",color=Orange,fontSize=10.sp)
+            } else {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.weight(1f),singleLine=true,label={Text("جست‌وجوی ابزار")},placeholder={Text("NFC، ESP32، RFID")})
+                    Text(visible.size.toString(),color=Mint,modifier=Modifier.align(Alignment.CenterVertically))
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.padding(vertical=7.dp)){
+                    categories.forEach{cat->FilterChip(selected=category==cat,onClick={category=cat},label={Text(cat,fontSize=11.sp)})}
+                }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=10.dp)){
+                    items(visible,key={it.name}){item->
+                        Card(Modifier.fillMaxWidth().clickable{selectedTool=item},colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
+                            Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){
+                                Column(Modifier.weight(1f)){
+                                    Text(item.name,color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                                    Text(item.description,color=Color.LightGray,fontSize=11.sp,maxLines=2,modifier=Modifier.padding(top=4.dp))
+                                }
+                                Text(if(item.available==true)"داخلی" else "ماژول",color=Orange,fontSize=10.sp)
                             }
-                            Text(item.description,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
-                            Text("نیازمندی: "+item.requirement,color=Color(0xFFB9C7C2),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
-                            Text("برای مشاهده راهنما و اقدام، لمس کنید  ›",color=Orange,fontSize=10.sp,modifier=Modifier.padding(top=7.dp))
                         }
                     }
                 }
             }
-            TextButton(onClick=onDocs,modifier=Modifier.fillMaxWidth()){Text("مستندات رسمی Flipper Zero",color=Mint)}
+            Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(5.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                listOf("نتایج","ابزارها").forEach { tab->
+                    val active=page==tab && selectedTool==null
+                    Button(onClick={selectedTool=null;page=tab},modifier=Modifier.weight(1f).heightIn(min=46.dp),colors=ButtonDefaults.buttonColors(containerColor=if(active) Mint else Panel,contentColor=if(active) Ink else Color.White),shape=RoundedCornerShape(14.dp)){Text(tab,fontWeight=FontWeight.Bold)}
+                }
+                TextButton(onClick=onDocs,modifier=Modifier.weight(1f).heightIn(min=46.dp)){Text("راهنما",color=Orange)}
+            }
         }
     }
-    if(selectedTool!=null) {
-        val item=selectedTool!!
-        AlertDialog(onDismissRequest={selectedTool=null},title={Text(item.name,color=Mint,fontWeight=FontWeight.Bold)},text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())) {
-            Text(item.description,color=Color.White,fontSize=13.sp)
-            Spacer(Modifier.height(10.dp))
-            Text("وضعیت پشتیبانی",color=Orange,fontWeight=FontWeight.Bold)
-            Text(if(item.available==true) "قابلیت پایه روی گوشی شناسایی شده است؛ عملکرد کامل به شرایط سخت‌افزار و مجوزها بستگی دارد." else "برای اجرای واقعی به سخت‌افزار یا درایور جانبی نیاز است.",color=Color.LightGray,fontSize=12.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("سخت‌افزار موردنیاز",color=Orange,fontWeight=FontWeight.Bold)
-            Text(item.requirement,color=Color.LightGray,fontSize=12.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("محدودیت نسخه",color=Orange,fontWeight=FontWeight.Bold)
-            Text(when(item.action) {
-                "nfc" -> "خواندن شناسه و فناوری تگ‌های سازگار انجام می‌شود؛ داده‌های امن یا محافظت‌شده پشتیبانی نمی‌شوند."
-                "bluetooth","esp32" -> "اسکن BLE/GATT، خواندن مشخصه‌های مجاز و نوشتن داده هگز در دسترس است. firmware پل ESP32 در مسیر hardware/esp32-platformio قرار دارد."
-                "ir" -> "این صفحه وجود فرستنده IR را بررسی می‌کند؛ ارسال فرمان بدون کد و پروتکل معتبر فعال نیست."
-                "usb" -> "این نسخه دستگاه‌های USB را شناسایی می‌کند؛ ارتباط سریال نیازمند مجوز USB و درایور متناسب با تراشه است."
-                "archive" -> "نتایج زنده NFC و BLE در صفحه نمایش داده می‌شوند؛ خروجی HTML/CSV هنوز آماده نیست."
-                "flipper" -> "اسکن BLE و اتصال GATT عمومی در دسترس است؛ کنترل کامل Flipper Zero به پروتکل اختصاصی و آزمون با دستگاه واقعی نیاز دارد."
-                else -> "صفحه راهنما فعال است؛ درایور اختصاصی این ماژول در این نسخه موجود نیست."
-            },color=Color.LightGray,fontSize=12.sp)
-        }},confirmButton={TextButton(onClick={onSelect(item);selectedTool=null}){Text("اجرای / بررسی",color=Mint)}},dismissButton={TextButton(onClick={selectedTool=null}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
-    }
-    if(writeTarget!=null) AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column { Text("UUID: ${writeTarget}",color=Color.LightGray,fontSize=11.sp); OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز (مثلاً 01 A0 FF)")},singleLine=true) }},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
+    if(writeTarget!=null) AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column { Text("UUID: "+writeTarget,color=Color.LightGray,fontSize=11.sp); OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز (مثلاً 01 A0 FF)")},singleLine=true) }},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
     if(showAbout) AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
 }
