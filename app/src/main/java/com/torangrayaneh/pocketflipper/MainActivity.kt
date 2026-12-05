@@ -688,7 +688,16 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             }
                         }
                         "door"->{
-                            DetailCard("مرکز تخصصی ریموت درب و کرکره","کنترلر و ریموت مجاز",listOf("بررسی فرکانس و مدل از روی برچسب سازنده","ثبت ریموت اصلی از مسیر Learn / Pair گیرنده","کنترل با گوشی از طریق رله هوشمند سازگار","عیب‌یابی باتری، آنتن، تغذیه و ورودی شستی"),"گوشی به‌تنهایی فرستنده Sub-GHz نیست. برای کنترل از گوشی به کنترلر یا ماژول سازگار نیاز دارید.")
+                            DetailCard("مرکز تخصصی ریموت درب و کرکره","ESP32-S3 + CC1101",listOf("اسکن غیرفعال فرکانس‌های پشتیبانی‌شده","نمایش RSSI و فعالیت احتمالی سیگنال","تشخیص نیاز به ثبت مجاز برای Rolling Code","مدیریت کنترلر و راهنمای Learn / Pair"),"ابتدا از منوی Bluetooth یا پل ESP32 به برد PocketFlipper-S3 متصل شوید؛ سپس فرمان‌های این صفحه از طریق BLE به برد ارسال می‌شوند.")
+                            Text("کنترل اسکن Sub-GHz",color=Mint,fontWeight=FontWeight.Bold)
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                Button(onClick={onGattWrite("6E400002-B5A3-F393-E0A9-E50E24DCCA9E","53 55 42 47 48 5A 5F 53 54 41 54 55 53 0A")},modifier=Modifier.weight(1f)){Text("وضعیت ماژول")}
+                                OutlinedButton(onClick={onGattWrite("6E400002-B5A3-F393-E0A9-E50E24DCCA9E","53 55 42 47 48 5A 5F 53 43 41 4E 0A")},modifier=Modifier.weight(1f)){Text("شروع اسکن")}
+                            }
+                            OutlinedButton(onClick={onGattWrite("6E400002-B5A3-F393-E0A9-E50E24DCCA9E","53 55 42 47 48 5A 5F 53 54 4F 50 0A")},modifier=Modifier.fillMaxWidth()){Text("توقف اسکن")}
+                            StatusCard(connectionStatus)
+                            Text("نتایج اسکن",color=Orange,fontWeight=FontWeight.Bold)
+                            Text("پاسخ‌های زنده SCAN_RESULT و وضعیت اتصال در کارت بالا نمایش داده می‌شوند. RSSI فقط نشانگر فعالیت احتمالی است و به‌تنهایی کد ریموت یا پروتکل را شناسایی نمی‌کند.",color=Color.LightGray,fontSize=11.sp)
                             listOf(
                                 "مشخصات ریموت" to "فرکانس، مدل و نوع پروتکل را از برچسب یا دفترچه سازنده بررسی کنید؛ تشخیص قطعی از ظاهر ممکن نیست.",
                                 "ثبت ریموت اصلی" to "طبق دفترچه گیرنده، حالت Learn/Pair را فعال کنید و ریموت اصلی مجاز را ثبت کنید. حسگر مانع و توقف اضطراری را نیز آزمایش کنید.",
@@ -696,7 +705,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 "عیب‌یابی" to "باتری، کنتاکت‌ها، آنتن گیرنده، تغذیه برد و ورودی شستی را بررسی کنید."
                             ).forEach{(label,guide)->OutlinedButton(onClick={doorGuide=guide},modifier=Modifier.fillMaxWidth().heightIn(min=46.dp)){Text(label)}}
                             StatusCard(doorGuide)
-                            Text("کپی یا بازپخش کد امنیتی و دورزدن Rolling Code ارائه نمی‌شود؛ ثبت ریموت باید از روش رسمی گیرنده انجام شود.",color=Orange,fontSize=11.sp)
+                            Text("این نسخه اسکن را فقط به‌صورت دریافت غیرفعال انجام می‌دهد؛ کپی، بازپخش کدهای امنیتی یا دورزدن Rolling Code انجام نمی‌شود. برای ریموت‌های متغیر از ثبت رسمی گیرنده استفاده کنید.",color=Orange,fontSize=11.sp)
                         }
                         else->{
                             DetailCard(item.name,item.description,listOf("وضعیت: "+if(item.available==true)"قابل بررسی روی گوشی" else "نیازمند ماژول جانبی","نیازمندی: "+item.requirement),"این صفحه ابزارها، وضعیت و راهنمای موردنیاز همین قابلیت را یکجا نمایش می‌دهد.")
