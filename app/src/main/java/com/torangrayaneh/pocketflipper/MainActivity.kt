@@ -447,7 +447,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                     OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.weight(1f),singleLine=true,label={Text("جست‌وجوی ابزار")},placeholder={Text("NFC، ESP32، RFID")})
                     Text(visible.size.toString(),color=Mint,modifier=Modifier.align(Alignment.CenterVertically))
                 }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp),modifier=Modifier.padding(vertical=7.dp)){
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     categories.forEach{cat->FilterChip(selected=category==cat,onClick={category=cat},label={Text(cat,fontSize=11.sp)})}
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=10.dp)){
