@@ -1,7 +1,7 @@
-name: ESP32 firmware CI
+name: ESP32-S3 firmware CI
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/esp32s3-cc1101-passive-scan ]
     paths:
       - 'hardware/esp32-platformio/**'
       - '.github/workflows/esp32.yml'
@@ -20,6 +20,6 @@ jobs:
           python-version: '3.x'
       - name: Install PlatformIO
         run: python -m pip install --upgrade platformio
-      - name: Compile ESP32 firmware
+      - name: Compile ESP32-S3 + CC1101 firmware
         working-directory: hardware/esp32-platformio
-        run: pio run -e esp32dev
+        run: pio run -e esp32-s3-devkitc-1
