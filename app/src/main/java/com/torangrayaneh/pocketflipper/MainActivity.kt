@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         tools=listOf(
             ToolInfo("NFC 13.56 MHz","خواندن شناسه و فناوری تگ‌های سازگار؛ فقط داده‌های قابل‌خواندن نمایش داده می‌شود.","گوشی دارای NFC و روشن بودن آن",nfcAdapter!=null,"nfc"),
             ToolInfo("Bluetooth LE","جست‌وجوی تجهیزات BLE، اتصال GATT، خواندن و نوشتن مشخصه‌های مجاز.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
-            ToolInfo("پل سخت‌افزاری ESP32","اتصال به firmware پروژه از طریق BLE UART و اجرای فرمان‌های تشخیصی PING، INFO و HELP.","ESP32 با firmware مسیر hardware/esp32-platformio",false,"esp32"),
+            ToolInfo("پل سخت‌افزاری ESP32","جست‌وجو و اتصال به برد ESP32 از طریق BLE؛ سرویس UART پروژه برای ارتباط داده استفاده می‌شود.","ESP32 با firmware مسیر hardware/esp32-platformio",false,"esp32"),
             ToolInfo("Infrared (IR)","بررسی فرستنده IR داخلی برای کنترل لوازم شخصی با پروتکل سازگار.","گوشی دارای IR blaster یا فرستنده USB جانبی",ir?.hasIrEmitter()==true,"ir"),
             ToolInfo("Sub-GHz","صفحه راه‌اندازی ماژول رادیویی و بررسی وضعیت اتصال؛ فقط تحلیل تجهیزات و سیگنال‌های مجاز.","ماژول CC1101 متصل به ESP32 و firmware اختصاصی",false,"subghz"),
             ToolInfo("RFID 125 kHz","راهنمای اتصال خوانشگر فرکانس پایین و وضعیت پشتیبانی سخت‌افزار.","ماژول خوانش RFID 125 kHz مانند RDM6300 متصل به ESP32",false,"rfid"),
@@ -333,7 +333,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
     fun group(item:ToolInfo):String = when {
         item.name.contains("NFC") || item.name.contains("IR") || item.name.contains("مادون") -> "امکانات گوشی"
-        item.name.contains("Bluetooth") || item.name.contains("USB") -> "ارتباطات"
+        item.name.contains("Bluetooth") || item.name.contains("USB") || item.name.contains("ESP32") -> "ارتباطات"
         item.name.contains("Sub-GHz") || item.name.contains("RFID") || item.name.contains("iButton") -> "ماژول‌های جانبی"
         item.name.contains("GPIO") || item.name.contains("I2C") -> "توسعه و عیب‌یابی"
         else -> "دستگاه Flipper"
