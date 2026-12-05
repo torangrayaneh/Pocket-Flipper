@@ -133,10 +133,10 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                                 } else connectionStatus="این QR از نوع اشتراک‌گذاری Wi-Fi نیست."
                             }
                         }
-                        .addOnFailureListener { e -> connectionStatus="خواندن QR ناموفق بود: \${e.localizedMessage ?: "خطای نامشخص"}" }
+                        .addOnFailureListener { e -> connectionStatus="خواندن QR ناموفق بود: ${e.localizedMessage ?: "خطای نامشخص"}" }
                         .addOnCompleteListener { scanner.close() }
                 } catch(e:Exception) {
-                    connectionStatus="بازکردن تصویر QR ناموفق بود: \${e.localizedMessage ?: "خطای نامشخص"}"
+                    connectionStatus="بازکردن تصویر QR ناموفق بود: ${e.localizedMessage ?: "خطای نامشخص"}"
                 }
             }
         }
