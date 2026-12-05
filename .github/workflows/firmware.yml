@@ -1,0 +1,24 @@
+name: ESP32 Firmware CI
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'hardware/esp32-platformio/**'
+      - '.github/workflows/firmware.yml'
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade platformio
+      - name: Build classic ESP32 firmware
+        working-directory: hardware/esp32-platformio
+        run: pio run -e esp32dev
+      - name: Build ESP32-S3 DevKitC-1 firmware
+        working-directory: hardware/esp32-platformio
+        run: pio run -e esp32-s3-devkitc-1
