@@ -8,9 +8,11 @@ import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothProfile
 import android.media.AudioManager
 import android.net.wifi.WifiManager
+import android.location.LocationManager
 import android.view.KeyEvent
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -57,7 +59,7 @@ import androidx.compose.ui.unit.sp
 
 private data class ToolInfo(val name:String,val description:String,val requirement:String,val available:Boolean?=null,val action:String="info")
 private data class BleDeviceInfo(val name:String,val address:String,val rssi:Int,val connectable:Boolean)
-private data class WifiNetworkInfo(val ssid:String,val bssid:String,val rssi:Int,val frequency:Int,val security:String)
+private data class WifiNetworkInfo(val ssid:String,val bssid:String,val rssi:Int,val frequency:Int,val security:String,val channel:Int,val band:String,val signalPercent:Int)
 private data class GattCharacteristicInfo(val serviceUuid:String,val uuid:String,val properties:Int,val value:String="")
 
 class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
@@ -85,6 +87,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var hasBluetoothAudioOutput by mutableStateOf(false)
     private val gattConnectTimeout=Runnable { if(!gattConnected && activeGatt!=null) { runCatching { activeGatt?.disconnect(); activeGatt?.close() }; activeGatt=null; connectionStatus="مهلت اتصال GATT تمام شد؛ دستگاه پاسخ نداد یا اتصال را نپذیرفت." } }
     private var isBleScanning=false
+    private var pendingWifiScan=false
+    private var pendingBleScan=false
     private var connectionStatus by mutableStateOf("USB-C/OTG و Bluetooth LE آماده بررسی هستند.")
     private val scanHandler=Handler(Looper.getMainLooper())
     private var bleScanCallback:ScanCallback?=null
@@ -242,35 +246,86 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
     private fun scanWifiNetworks() {
         if(ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED) {
+            pendingWifiScan=true
             ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),permissionRequestCode)
-            connectionStatus="برای نمایش نام شبکه‌های اطراف، مجوز مکان هنگام استفاده لازم است."
+            connectionStatus="برای مشاهده شبکه‌های اطراف، مجوز مکان هنگام استفاده را تأیید کنید."
             return
         }
+        pendingWifiScan=false
         val manager=applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         if(!manager.isWifiEnabled) {
-            connectionStatus="Wi-Fi خاموش است؛ ابتدا Wi-Fi را روشن کنید."
+            connectionStatus="Wi-Fi خاموش است؛ آن را از تنظیمات Android روشن کنید."
             runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
             return
         }
+        val locationManager=getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val locationEnabled=if(Build.VERSION.SDK_INT>=28) locationManager.isLocationEnabled else {
+            runCatching { locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) || locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false)
+        }
+        if(!locationEnabled) {
+            connectionStatus="برای اسکن شبکه‌های اطراف، سرویس مکان Android باید روشن باشد. پس از روشن‌کردن، دوباره اسکن کنید."
+            runCatching { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+            return
+        }
         try {
-            val started=manager.startScan()
-            connectionStatus=if(started) "اسکن Wi-Fi شروع شد؛ نتایج در حال دریافت هستند." else "محدودیت اسکن Android فعال است؛ آخرین نتایج مجاز نمایش داده می‌شوند."
+            val scanStarted=manager.startScan()
+            connectionStatus=if(scanStarted) "اسکن Wi-Fi آغاز شد؛ در حال دریافت نتایج..." else "Android اسکن تازه را به‌دلیل محدودیت دفعات نپذیرفت؛ نتایج ذخیره‌شده سیستم بررسی می‌شوند."
             scanHandler.postDelayed({
                 try {
                     wifiNetworks=manager.scanResults.map { result ->
-                        WifiNetworkInfo(result.SSID.ifBlank { "شبکه مخفی" },result.BSSID ?: "نامشخص",result.level,result.frequency,
-                            when { result.capabilities.contains("WPA3") -> "WPA3"; result.capabilities.contains("WPA2") -> "WPA2"; result.capabilities.contains("WPA") -> "WPA"; result.capabilities.contains("WEP") -> "WEP"; else -> "باز / نامشخص" })
-                    }.distinctBy { it.bssid }.sortedByDescending { it.rssi }.take(40)
-                    connectionStatus="اسکن Wi-Fi تمام شد: ${wifiNetworks.size} شبکه قابل مشاهده."
-                } catch(e:SecurityException) { connectionStatus="مجوز مکان برای خواندن نتایج Wi-Fi لازم است." }
-            },1800)
-        } catch(e:Exception) { connectionStatus="اسکن Wi-Fi ناموفق بود: ${e.message ?: "خطای نامشخص"}" }
+                        val frequency=result.frequency
+                        val band=when {
+                            frequency in 2400..2500 -> "2.4 GHz"
+                            frequency in 4900..5900 -> "5 GHz"
+                            frequency in 5925..7125 -> "6 GHz"
+                            else -> "باند نامشخص"
+                        }
+                        val channel=when {
+                            frequency==2484 -> 14
+                            frequency in 2412..2472 -> (frequency-2407)/5
+                            frequency in 5000..5900 -> (frequency-5000)/5
+                            frequency in 5925..7125 -> (frequency-5950)/5
+                            else -> 0
+                        }
+                        val caps=result.capabilities.uppercase()
+                        val security=when {
+                            caps.contains("WPA3") || caps.contains("SAE") -> "WPA3"
+                            caps.contains("WPA2") -> "WPA2"
+                            caps.contains("WPA") -> "WPA"
+                            caps.contains("WEP") -> "WEP"
+                            caps.contains("ESS") || caps.isBlank() -> "باز / بدون رمز"
+                            else -> "امنیت نامشخص"
+                        }
+                        val signalPercent=((result.level+100)*2).coerceIn(0,100)
+                        WifiNetworkInfo(result.SSID.ifBlank { "شبکه مخفی" },result.BSSID ?: "نامشخص",result.level,frequency,security,channel,band,signalPercent)
+                    }.distinctBy { it.bssid }.sortedByDescending { it.rssi }.take(50)
+                    connectionStatus=if(wifiNetworks.isEmpty()) {
+                        if(scanStarted) "اسکن تمام شد اما شبکه‌ای گزارش نشد؛ مجوز مکان، روشن‌بودن مکان و فاصله از روتر را بررسی کنید."
+                        else "نتیجه تازه‌ای در دسترس نیست؛ Android اسکن Wi-Fi را محدود کرده است. کمی بعد دوباره تلاش کنید."
+                    } else {
+                        "اسکن Wi-Fi تمام شد: \${wifiNetworks.size} شبکه • مرتب‌شده بر اساس قدرت سیگنال\${if(scanStarted) "" else " • ممکن است نتایج ذخیره‌شده باشند"}."
+                    }
+                } catch(e:SecurityException) {
+                    connectionStatus="دسترسی به نتایج Wi-Fi رد شد؛ مجوز مکان را بررسی کنید."
+                } catch(e:Exception) {
+                    connectionStatus="خواندن نتایج Wi-Fi ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+                }
+            },2200)
+        } catch(e:Exception) {
+            connectionStatus="اسکن Wi-Fi ناموفق بود: \${e.message ?: "خطای نامشخص"}"
+        }
     }
 
     private fun beginBleScan() {
         val required=if(Build.VERSION.SDK_INT>=31) arrayOf(Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT) else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
         val missing=required.filter { ActivityCompat.checkSelfPermission(this,it)!=PackageManager.PERMISSION_GRANTED }
-        if(missing.isNotEmpty()) { ActivityCompat.requestPermissions(this,missing.toTypedArray(),permissionRequestCode); connectionStatus="برای جست‌وجوی BLE مجوز لازم درخواست شد."; return }
+        if(missing.isNotEmpty()) {
+            pendingBleScan=true
+            ActivityCompat.requestPermissions(this,missing.toTypedArray(),permissionRequestCode)
+            connectionStatus="برای جست‌وجوی BLE مجوز لازم درخواست شد."
+            return
+        }
+        pendingBleScan=false
         startBleScanNow()
     }
 
@@ -287,9 +342,9 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                 val device=BleDeviceInfo(name,result.device.address,result.rssi,result.isConnectable)
                 runOnUiThread {
                     val old=bleDevices.firstOrNull { it.address==device.address }
-                    if(old==null) bleDevices=(bleDevices+device).take(30)
-                    else if(old.connectable!=device.connectable || kotlin.math.abs(old.rssi-device.rssi)>=5 || (old.name=="بدون نام" && device.name!="بدون نام"))
-                        bleDevices=bleDevices.map { if(it.address==device.address) device else it }
+                    if(old==null) bleDevices=(bleDevices+device).sortedByDescending { it.rssi }.take(50)
+                    else if(old.connectable!=device.connectable || kotlin.math.abs(old.rssi-device.rssi)>=3 || (old.name=="بدون نام" && device.name!="بدون نام"))
+                        bleDevices=bleDevices.map { if(it.address==device.address) device else it }.sortedByDescending { it.rssi }
                 }
             }
             override fun onScanFailed(errorCode:Int) { runOnUiThread { connectionStatus="اسکن BLE ناموفق بود؛ کد خطا: $errorCode" } }
@@ -297,9 +352,9 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         try {
             bleScanCallback=callback
             activeScanner=scanner
-            scanner.startScan(callback)
+            scanner.startScan(null,ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(),callback)
             isBleScanning=true
-            connectionStatus="جست‌وجوی BLE به مدت ۱۰ ثانیه فعال شد. دستگاه‌های قابل‌اتصال از Beacon جدا نمایش داده می‌شوند."
+            connectionStatus="جست‌وجوی BLE با حساسیت بالا به مدت ۱۰ ثانیه فعال شد. دستگاه‌های قابل‌اتصال از Beacon جدا نمایش داده می‌شوند."
             scanHandler.removeCallbacks(stopScanTask)
             scanHandler.postDelayed(stopScanTask,10_000)
         } catch (_:SecurityException) { connectionStatus="مجوز Bluetooth داده نشده است." }
@@ -478,9 +533,15 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         if(requestCode==permissionRequestCode) {
             if(grantResults.isNotEmpty() && grantResults.all { it==PackageManager.PERMISSION_GRANTED }) {
                 refreshPairedBluetoothDevices()
-                val scanGranted=if(Build.VERSION.SDK_INT>=31) ActivityCompat.checkSelfPermission(this,Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED else ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
-                if(scanGranted) startBleScanNow()
-            } else connectionStatus="مجوز Bluetooth رد شد؛ برای استفاده از همه امکانات، مجوزهای درخواستی را تأیید کنید."
+                when {
+                    pendingWifiScan -> { pendingWifiScan=false; scanWifiNetworks() }
+                    pendingBleScan -> { pendingBleScan=false; startBleScanNow() }
+                }
+            } else {
+                pendingWifiScan=false
+                pendingBleScan=false
+                connectionStatus="مجوز لازم رد شد؛ از تنظیمات برنامه می‌توانید دسترسی مربوط را فعال کنید."
+            }
         }
     }
 
@@ -573,7 +634,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
                     val tutorialSteps = when {
                         selectedWifi != null -> listOf(
-                            "Wi-Fi را روشن کنید و مجوز مکانِ هنگام استفاده را در Android تأیید کنید؛ Android برای نمایش اسکن شبکه‌ها ممکن است این مجوز را لازم بداند.",
+                            "Wi-Fi و سرویس مکان Android را روشن کنید و مجوز مکان هنگام استفاده را تأیید کنید؛ Android برای نمایش شبکه‌های اطراف به این دسترسی نیاز دارد.",
                             "روی شروع اسکن بزنید و چند ثانیه صبر کنید. اسکن به محدودیت‌های سیستم‌عامل وابسته است.",
                             "شبکه موردنظر خودتان را لمس کنید تا SSID، BSSID، فرکانس، نوع امنیت و قدرت سیگنال را ببینید.",
                             "قدرت سیگنال برحسب dBm است؛ عدد نزدیک‌تر به صفر معمولاً سیگنال قوی‌تری است.",
@@ -610,7 +671,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                     GuideCard("آموزش گام‌به‌گام این بخش", tutorialSteps)
                     if(selectedWifi!=null){
                         val net=selectedWifi!!
-                        DetailCard("صفحه اختصاصی شبکه Wi-Fi",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"این صفحه اطلاعات همان شبکه را نشان می‌دهد. برای اتصال، تنظیمات رسمی Wi-Fi اندروید را باز کنید.")
+                        DetailCard("صفحه اختصاصی شبکه Wi-Fi",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm • "+net.signalPercent+"٪","فرکانس: "+net.frequency+" MHz","باند: "+net.band,"کانال: "+(if(net.channel>0) net.channel.toString() else "نامشخص"),"امنیت: "+net.security),"این صفحه اطلاعات همان شبکه را نشان می‌دهد. برای اتصال، تنظیمات رسمی Wi-Fi اندروید را باز کنید.")
                         Button(onClick=onWifiScan,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("به‌روزرسانی اسکن")}
                         OutlinedButton(onClick={onBluetoothSettings},modifier=Modifier.fillMaxWidth()){Text("بازگشت به فهرست شبکه‌ها");selectedWifi=null}
                     }else if(selectedBle!=null){
@@ -645,8 +706,9 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                     Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                             Text(net.ssid,color=Color.White,fontWeight=FontWeight.Bold)
-                                            Text(net.frequency.toString()+" MHz • "+net.security,color=Color.LightGray,fontSize=11.sp)
+                                            Text(net.band+" • کانال "+(if(net.channel>0) net.channel else "؟")+" • "+net.security,color=Color.LightGray,fontSize=11.sp)
                                             Text(net.bssid,color=Color.Gray,fontSize=10.sp)
+                                            Text("قدرت سیگنال: "+net.rssi+" dBm • "+net.signalPercent+"٪",color=Mint,fontSize=10.sp)
                                         }
                                         Column(horizontalAlignment=Alignment.End){Text(net.rssi.toString()+" dBm",color=Mint,fontWeight=FontWeight.Bold);Text("جزئیات ←",color=Orange,fontSize=10.sp)}
                                     }
