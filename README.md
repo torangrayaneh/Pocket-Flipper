@@ -85,4 +85,6 @@
 - نمایش دانگل‌های USB شناسایی‌شده؛ کارکرد واقعی دانگل وابسته به درایور کرنل Android است
 - وضعیت WPS و تنظیمات مدیریتی که Android افشا نمی‌کند، باید از پنل رسمی روتر بررسی شود
 
-راهنمای جزئیات و محدودیت‌های سخت‌افزاری: [آزمایشگاه Wi-Fi](docs/wifi-pentest-lab-fa.md). این نسخه از monitor mode، packet injection، حمله آنلاین رمز یا اختلال شبکه پشتیبانی نمی‌کند.
+راهنمای جزئیات و محدودیت‌های سخت‌افزاری: [آزمایشگاه Wi-Fi](docs/wifi-pentest-lab-fa.md) و [راهنمای ارزیابی کنترل‌های روتر](docs/wifi-penetration-testing-lab-fa.md). این نسخه از monitor mode، packet injection، حمله آنلاین رمز یا اختلال شبکه پشتیبانی نمی‌کند.
+
+موتور ارزیابی ساختاریافته WPA/WPA2/WPA3، WEP، وضعیت WPS، PMF، جداسازی شبکه مهمان و firmware در `app/src/main/java/com/torangrayaneh/pocketflipper/security/WifiSecurityAudit.kt` نگهداری می‌شود. این موتور ارزیابی آفلاین و محلی است؛ به‌تنهایی وضعیت‌هایی را که Android افشا نمی‌کند تأییدشده فرض نمی‌کند.
