@@ -550,6 +550,35 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             }else{
                 val item=selectedTool!!
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    if(selectedWifi!=null){
+                        val net=selectedWifi!!
+                        DetailCard("صفحه اختصاصی شبکه Wi-Fi",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"این صفحه اطلاعات همان شبکه را نشان می‌دهد. برای اتصال، تنظیمات رسمی Wi-Fi اندروید را باز کنید.")
+                        Button(onClick=onWifiScan,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("به‌روزرسانی اسکن")}
+                        OutlinedButton(onClick={onBluetoothSettings},modifier=Modifier.fillMaxWidth()){Text("بازگشت به فهرست شبکه‌ها");selectedWifi=null}
+                    }else if(selectedBle!=null){
+                        val dev=selectedBle!!
+                        DetailCard("صفحه اختصاصی دستگاه Bluetooth",dev.name,listOf("نشانی: "+dev.address,"قدرت سیگنال: "+dev.rssi+" dBm","قابلیت اتصال: "+if(dev.connectable)"بله" else "خیر","وضعیت GATT: "+if(gattConnected)"متصل" else "متصل نیست"),"عملیات این صفحه به قابلیت‌هایی محدود است که دستگاه واقعاً از طریق BLE/GATT اعلام کرده است.")
+                        if(!gattConnected && dev.connectable) Button(onClick={onBleConnect(dev.address)},modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("اتصال به دستگاه")}
+                        if(gattConnected){
+                            Text("سرویس‌ها و عملیات دستگاه",color=Mint,fontWeight=FontWeight.Bold)
+                            gattDetails.forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}
+                            gattCharacteristics.forEach{ch->
+                                Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){
+                                    Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                        Text(ch.uuid,color=Mint,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                        Text("سرویس: "+ch.serviceUuid,color=Color.LightGray,fontSize=9.sp)
+                                        Text("ویژگی‌ها: "+ch.properties,color=Orange,fontSize=10.sp)
+                                        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                                            if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("خواندن")}
+                                            if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0) OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""}){Text("نوشتن داده")}
+                                            if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0) OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("اعلان")}
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedButton(onClick=onBleDisconnect,modifier=Modifier.fillMaxWidth()){Text("قطع اتصال")}
+                        }
+                    }else{
                     when(item.action){
                         "wifi"->{
                             RadarPanel("رادار Wi-Fi • اسکن زنده",wifiNetworks.size,wifiNetworks.map{it.rssi},"برای شناسایی شبکه‌های اطراف، اسکن را اجرا کنید.")
@@ -676,6 +705,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 usbDevices.forEach{Text(it,color=Color.LightGray,fontSize=11.sp)}
                             }
                         }
+                    }
                     }
                 }
             }
