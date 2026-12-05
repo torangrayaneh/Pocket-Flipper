@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                 pairedBluetoothDevices, selectedAudioDevice, audioRouteDescription, mediaVolume, maxMediaVolume, mediaMuted,
                 { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) }, { uuid, hex -> writeGattCharacteristic(uuid,hex) },
                 { refreshPairedBluetoothDevices(true) }, { selectedAudioDevice=it.substringBefore("|"); connectionStatus="دستگاه ${it.substringBefore("|")} انتخاب شد. کنترل‌های رسانه روی خروجی فعال اندروید اعمال می‌شوند." },
-                { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }, { setMediaVolume(it) }, { toggleMediaMute() }, { sendMediaKey(it) }, { refreshMediaControls() },
+                { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }, { applyMediaVolume(it) }, { toggleMediaMute() }, { sendMediaKey(it) }, { refreshMediaControls() },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
             )
         }
@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         refreshMediaControls()
     }
 
-    private fun setMediaVolume(value:Int) {
+    private fun applyMediaVolume(value:Int) {
         try {
             val level=value.coerceIn(0,maxMediaVolume)
             audioManager().setStreamVolume(AudioManager.STREAM_MUSIC,level,0)
@@ -179,10 +179,10 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     }
 
     private fun toggleMediaMute() {
-        if(mediaMuted || mediaVolume==0) setMediaVolume(lastNonZeroMediaVolume.coerceIn(1,maxMediaVolume))
+        if(mediaMuted || mediaVolume==0) applyMediaVolume(lastNonZeroMediaVolume.coerceIn(1,maxMediaVolume))
         else {
             lastNonZeroMediaVolume=mediaVolume
-            setMediaVolume(0)
+            applyMediaVolume(0)
         }
         connectionStatus=if(mediaMuted) "صدای رسانه قطع شد؛ این عمل صدای خروجی فعال گوشی را صفر می‌کند." else "صدای رسانه دوباره فعال شد."
     }
