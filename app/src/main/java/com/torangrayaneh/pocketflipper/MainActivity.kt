@@ -338,7 +338,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                 override fun onServicesDiscovered(gatt:BluetoothGatt,statusCode:Int) {
                     val rows=if(statusCode==BluetoothGatt.GATT_SUCCESS) {
                         gatt.services.flatMap { service ->
-                            val header="سرویس: ${service.uuid}"
+                            val header="سرویس: ${gattUuidName(service.uuid.toString())} • ${service.uuid}"
                             listOf(header)+service.characteristics.map { ch ->
                                 val flags=buildList {
                                     if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) add("خواندن")
@@ -551,6 +551,43 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             }else{
                 val item=selectedTool!!
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    val tutorialSteps = when {
+                        selectedWifi != null -> listOf(
+                            "Wi-Fi را روشن کنید و مجوز مکانِ هنگام استفاده را در Android تأیید کنید؛ Android برای نمایش اسکن شبکه‌ها ممکن است این مجوز را لازم بداند.",
+                            "روی شروع اسکن بزنید و چند ثانیه صبر کنید. اسکن به محدودیت‌های سیستم‌عامل وابسته است.",
+                            "شبکه موردنظر خودتان را لمس کنید تا SSID، BSSID، فرکانس، نوع امنیت و قدرت سیگنال را ببینید.",
+                            "قدرت سیگنال برحسب dBm است؛ عدد نزدیک‌تر به صفر معمولاً سیگنال قوی‌تری است.",
+                            "اتصال یا تغییر تنظیمات شبکه را از صفحه رسمی Wi-Fi اندروید انجام دهید."
+                        )
+                        selectedBle != null -> listOf(
+                            "دستگاه باید روشن و در حالت Pairing/Advertising باشد. اگر به گوشی دیگری وصل است، اتصال قبلی را طبق دفترچه سازنده آزاد کنید.",
+                            "Beaconها فقط تبلیغات BLE می‌فرستند و لزوماً امکان اتصال GATT ندارند.",
+                            "روی اتصال بزنید و تا پایان کشف سرویس‌ها صبر کنید. اگر اتصال برقرار نشد، فاصله را کم کنید و دوباره تلاش کنید.",
+                            "نام قابل‌فهم کنار UUID نوع سرویس یا مشخصه را نشان می‌دهد؛ UUID ناشناخته معمولاً اختصاصی سازنده است.",
+                            "خواندن فقط برای مشخصه دارای Read است. نوشتن فقط با قالب داده مستندشده سازنده انجام شود؛ مقدار دلخواه نفرستید.",
+                            "اعلان دریافت داده زنده را فعال می‌کند. نتیجه در کارت همان مشخصه نمایش داده می‌شود.",
+                            "برای پایان، قطع اتصال را بزنید. در صورت مشکل، قطع کنید، دوباره اسکن و سپس متصل شوید."
+                        )
+                        else -> when(item.action) {
+                            "wifi" -> listOf("Wi-Fi را روشن و مجوزهای Android را تأیید کنید.","اسکن را شروع و منتظر تکمیل فهرست بمانید.","هر شبکه را لمس کنید تا جزئیات سیگنال و امنیت آن باز شود.","اتصال را از تنظیمات رسمی Android انجام دهید.")
+                            "bluetooth","esp32","flipper" -> listOf("Bluetooth گوشی و دستگاه هدف را روشن کنید؛ دستگاه باید قابل‌کشف و قابل‌اتصال باشد.","اسکن BLE را اجرا کنید؛ رادار جست‌وجو را نشان می‌دهد و فهرست پایین صفحه نتایج واقعی را.","دستگاه قابل‌اتصال را لمس کنید تا اتصال GATT و کشف سرویس‌ها آغاز شود؛ Beaconها قابل اتصال نیستند.","هر سرویس و مشخصه را بررسی کنید؛ فقط عملیات اعلام‌شده توسط دستگاه فعال است.","برای ESP32 پروژه از سرویس UART و فرمان‌های تشخیصی PING، INFO و HELP استفاده کنید؛ پاسخ از مشخصه TX می‌آید.","در پایان اتصال را قطع کنید. اگر ناموفق بود، دستگاه را نزدیک‌تر کرده و دوباره اسکن کنید.")
+                            "door" -> listOf("مدل، فرکانس و نوع گیرنده را از برچسب یا دفترچه سازنده پیدا کنید.","برای افزودن ریموت فقط روش رسمی Learn/Pair گیرنده و ریموت اصلی مجاز را به‌کار ببرید.","برای کنترل با گوشی، کنترلر هوشمند سازگار با ورودی برد درب لازم است؛ گوشی به‌تنهایی فرستنده Sub-GHz نیست.","باتری، آنتن، تغذیه برد، ورودی شستی و حسگرهای ایمنی را بررسی کنید.","پس از تغییر، توقف اضطراری و حسگر مانع را آزمایش کنید. کپی یا بازپخش کد امنیتی پشتیبانی نمی‌شود.")
+                            "nfc" -> listOf("NFC گوشی را از تنظیمات Android روشن کنید.","خواندن را شروع کنید و تگ آزمایشی خودتان را پشت گوشی نزدیک آنتن NFC نگه دارید.","تا نمایش شناسه و فناوری تگ صبر کنید؛ محل آنتن در گوشی‌ها متفاوت است.","فقط اطلاعاتی نمایش داده می‌شود که Android و خود تگ اجازه خواندن آن را می‌دهند.")
+                            "ir" -> listOf("بررسی کنید گوشی فرستنده IR داخلی دارد؛ بیشتر گوشی‌ها ندارند.","در نبود IR داخلی، فرستنده USB-C یا BLE سازگار لازم است.","مدل وسیله و پروتکل ریموت را از دفترچه سازنده مشخص کنید.","فرمان‌ها را فقط روی وسیله شخصی و با کدهای سازگار آزمایش کنید.")
+                            "subghz" -> listOf("گوشی به‌تنهایی کافی نیست؛ ماژول CC1101 باید به برد ESP32-S3 متصل باشد.","تغذیه، سیم‌کشی SPI، آنتن و firmware را طبق نقشه بررسی کنید.","ابتدا ارتباط گوشی با ESP32 و سلامت پل ارتباطی را آزمایش کنید.","از این بخش برای تحلیل سیگنال‌های مجاز استفاده کنید؛ کپی یا بازپخش Rolling Code ارائه نمی‌شود.")
+                            "rfid" -> listOf("برای RFID فرکانس 125 کیلوهرتز به خوانشگر سازگار مانند RDM6300 و اتصال به ESP32 نیاز است.","ماژول را طبق نقشه سازنده به UART و تغذیه صحیح وصل کنید.","تگ آزمایشی خودتان را نزدیک آنتن بگیرید و خروجی سریال را بررسی کنید.","این بخش برای خواندن شناسه‌های قابل‌دسترسی و عیب‌یابی تجهیزات مجاز است.")
+                            "ibutton" -> listOf("مبدل 1-Wire سازگار را به ESP32 یا رابط USB وصل کنید.","زمین، تغذیه و خط داده را طبق مستندات بررسی کنید.","کلید آزمایشی متعلق به خودتان را به تماس‌گر متصل کنید.","نتیجه خواندن و خطاهای ارتباطی را بررسی کنید.")
+                            "usb" -> listOf("کابل OTG مناسب را به گوشی وصل کنید.","اسکن USB را بزنید و VID/PID دستگاه را بررسی کنید.","برای UART به مبدل USB-UART و سطح منطقی 3.3V نیاز است؛ پایه‌های گوشی را مستقیم به GPIO وصل نکنید.","مجوز USB را فقط برای دستگاه مورداعتماد تأیید کنید.")
+                            "bus" -> listOf("برای I2C یا SPI از برد واسط محافظت‌شده و سازگار با ESP32 استفاده کنید.","ولتاژ منطقی، زمین مشترک و پایه‌ها را مطابق دیتاشیت تنظیم کنید.","ابتدا شناسایی و خواندن تجهیزات آزمایشگاهی خودتان را انجام دهید.","نوشتن رجیسترها فقط با مقادیر مستندشده سازنده انجام شود.")
+                            "badusb" -> listOf("این بخش برای آموزش USB HID روی دستگاه آزمایشگاهی متعلق به خودتان است.","برد ESP32-S3 باید USB-OTG/USB HID سازگار و firmware آزمایشی داشته باشد.","ابتدا شناسایی صفحه‌کلید را بدون اجرای فرمان بررسی کنید.","اجرای خودکار اسکریپت یا فرمان مخرب در برنامه وجود ندارد.")
+                            "u2f" -> listOf("کلید امنیتی FIDO2/U2F سازگار را به USB یا NFC گوشی وصل کنید.","ثبت کلید را از مسیر رسمی امنیت حساب در سرویس مورداعتماد انجام دهید.","درخواست احراز هویت را فقط روی صفحه رسمی سرویس تأیید کنید.","گوشی به‌تنهایی جایگزین کلید سخت‌افزاری نیست.")
+                            "wifidev" -> listOf("برد توسعه Wi-Fi را روشن و firmware مستند پروژه را اجرا کنید.","تغذیه و ارتباط BLE/USB را بررسی کنید.","فقط شبکه آزمایشگاهی خودتان را انتخاب و وضعیت ارتباط را بررسی کنید.","نتایج را با نام شبکه و زمان آزمایش ثبت کنید.")
+                            "apps" -> listOf("ابزار موردنظر را انتخاب و توضیحات نیازمندی آن را بخوانید.","قابلیت داخلی گوشی را از قابلیت نیازمند ماژول جدا کنید.","برای توسعه افزونه، رابط ارتباطی و قالب پیام را مستند کنید.","نتیجه آزمایش را همراه مدل سخت‌افزار و نسخه firmware ثبت کنید.")
+                            "archive" -> listOf("ابتدا یکی از بخش‌های NFC، BLE، Wi-Fi یا USB را اجرا کنید.","نتیجه‌های نمایش‌داده‌شده را بررسی کنید.","مدل دستگاه، زمان آزمایش و نسخه firmware را یادداشت کنید.","آرشیو فایل و خروجی گزارش در این نسخه هنوز فعال نشده است.")
+                            else -> listOf("نیازمندی سخت‌افزاری این بخش را بخوانید.","ماژول سازگار را طبق نقشه و ولتاژ توصیه‌شده سازنده متصل کنید.","اسکن یا بررسی را اجرا و پیام وضعیت را بخوانید.","فقط روی تجهیزات شخصی یا سامانه‌های دارای مجوز آزمایش کنید.")
+                        }
+                    }
+                    GuideCard("آموزش گام‌به‌گام این بخش", tutorialSteps)
                     if(selectedWifi!=null){
                         val net=selectedWifi!!
                         DetailCard("صفحه اختصاصی شبکه Wi-Fi",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"این صفحه اطلاعات همان شبکه را نشان می‌دهد. برای اتصال، تنظیمات رسمی Wi-Fi اندروید را باز کنید.")
@@ -566,8 +603,8 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             gattCharacteristics.forEach{ch->
                                 Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){
                                     Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                                        Text(ch.uuid,color=Mint,fontWeight=FontWeight.Bold,fontSize=11.sp)
-                                        Text("سرویس: "+ch.serviceUuid,color=Color.LightGray,fontSize=9.sp)
+                                        Text(gattUuidName(ch.uuid)+"\n"+ch.uuid,color=Mint,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                        Text("سرویس: "+gattUuidName(ch.serviceUuid)+" • "+ch.serviceUuid,color=Color.LightGray,fontSize=9.sp)
                                         Text("ویژگی‌ها: "+ch.properties,color=Orange,fontSize=10.sp)
                                         Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                                             if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("خواندن")}
@@ -714,6 +751,45 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     }
     if(writeTarget!=null)AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column{Text("UUID: "+writeTarget,color=Color.LightGray,fontSize=11.sp);OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز")},singleLine=true)}},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
     if(showAbout)AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
+}
+
+private fun gattUuidName(uuid:String):String = when(uuid.lowercase()) {
+    "6e400001-b5a3-f393-e0a9-e50e24dcca9e" -> "سرویس ارتباط سریال Nordic UART"
+    "6e400002-b5a3-f393-e0a9-e50e24dcca9e" -> "دریافت فرمان از گوشی (RX)"
+    "6e400003-b5a3-f393-e0a9-e50e24dcca9e" -> "ارسال پاسخ به گوشی (TX)"
+    "00001800-0000-1000-8000-00805f9b34fb" -> "سرویس اطلاعات عمومی دستگاه"
+    "00001801-0000-1000-8000-00805f9b34fb" -> "سرویس مدیریت GATT"
+    "0000180a-0000-1000-8000-00805f9b34fb" -> "سرویس اطلاعات سازنده و مدل"
+    "0000180f-0000-1000-8000-00805f9b34fb" -> "سرویس باتری"
+    "0000180d-0000-1000-8000-00805f9b34fb" -> "سرویس ضربان قلب"
+    "00002a19-0000-1000-8000-00805f9b34fb" -> "سطح باتری"
+    "00002a29-0000-1000-8000-00805f9b34fb" -> "نام سازنده"
+    "00002a24-0000-1000-8000-00805f9b34fb" -> "شماره مدل"
+    else -> "شناسه اختصاصی یا ناشناخته"
+}
+
+@Composable
+private fun GuideCard(title:String,steps:List<String>){
+    var expanded by remember(title,steps) { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color(0xFF20352F)),shape=RoundedCornerShape(15.dp)){
+        Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Row(Modifier.fillMaxWidth().clickable { expanded=!expanded },verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Text("آموزش و راهنمای استفاده",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                    Text(title,color=Color.White,fontSize=11.sp)
+                }
+                Text(if(expanded)"بستن −" else "مشاهده آموزش +",color=Orange,fontWeight=FontWeight.Bold,fontSize=11.sp)
+            }
+            if(expanded){
+                steps.forEachIndexed { index,step ->
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Top){
+                        Text("${index+1}.",color=Mint,fontWeight=FontWeight.Bold,fontSize=12.sp)
+                        Text(step,color=Color(0xFFE0E8E4),fontSize=11.sp,lineHeight=17.sp,modifier=Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
