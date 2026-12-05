@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/esp32s3-cc1101-passive-scan ]
   workflow_dispatch:
 jobs:
   build:
