@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                 { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { scanWifiNetworks() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) }, { uuid, hex -> writeGattCharacteristic(uuid,hex) },
                 { refreshPairedBluetoothDevices(true) }, { selectedAudioDevice=it.substringBefore("|"); connectionStatus="دستگاه ${it.substringBefore("|")} انتخاب شد. کنترل‌های رسانه روی خروجی فعال اندروید اعمال می‌شوند." },
                 { runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) } }, { applyMediaVolume(it) }, { toggleMediaMute() }, { sendMediaKey(it) }, { refreshMediaControls() },
+                { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
             )
         }
@@ -565,7 +566,7 @@ private val Orange=Color(0xFFFF8A24)
 
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,cc1101Ready:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,cc1101Ready:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onWifiSettings:()->Unit,onDocs:()->Unit){
     var selectedTool by remember { mutableStateOf<ToolInfo?>(null) }
     var selectedWifi by remember { mutableStateOf<WifiNetworkInfo?>(null) }
     var selectedBle by remember { mutableStateOf<BleDeviceInfo?>(null) }
@@ -714,7 +715,11 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                     }
                                 }
                             }
-                            selectedWifi?.let{net->DetailCard("جزئیات شبکه انتخاب‌شده",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"اطلاعات شبکه برای بررسی و عیب‌یابی اتصال نمایش داده شده است.")}
+                            selectedWifi?.let{net->
+                                DetailCard("جزئیات شبکه انتخاب‌شده",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"رمز عبور شبکه‌های اطراف از طریق اسکن قابل استخراج نیست. برای شبکه‌ای که مالک آن هستید و گوشی به آن متصل است، صفحه رسمی Android امکان نمایش QR اشتراک‌گذاری را در صورت پشتیبانی سازنده فراهم می‌کند.")
+                                Button(onClick=onWifiSettings,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("مدیریت شبکه و نمایش QR رمز در Android")}
+                                Text("پس از بازشدن تنظیمات، شبکه متصل را انتخاب کنید و گزینه Share / اشتراک‌گذاری را بزنید؛ احراز هویت دستگاه ممکن است لازم باشد. این برنامه رمز شبکه‌های دیگران یا رمزهای ذخیره‌شده محافظت‌شده را دور نمی‌زند.",color=Color.LightGray,fontSize=11.sp)
+                            }
                         }
                         "bluetooth","esp32","flipper"->{
                             RadarPanel("رادار Bluetooth LE • اسکن زنده",bleDevices.size,bleDevices.map{it.rssi},"برای یافتن تجهیزات BLE، اسکن را اجرا کنید.",bleDevices.map{it.name})
@@ -833,7 +838,14 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                         }
                         else->{
                             DetailCard(item.name,item.description,listOf("وضعیت: "+if(item.available==true)"قابل بررسی روی گوشی" else "نیازمند ماژول جانبی","نیازمندی: "+item.requirement),"این صفحه ابزارها، وضعیت و راهنمای موردنیاز همین قابلیت را یکجا نمایش می‌دهد.")
-                            Button(onClick={onSelect(item)},modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){Text("بررسی / اجرای قابلیت")}
+                            if(item.action=="jammer"){
+                                Text("مرکز پایش تداخل • بدون ارسال پارازیت",color=Mint,fontWeight=FontWeight.Bold)
+                                DetailCard("تحلیل اختلالات Wi-Fi و Bluetooth","پایش کیفیت ارتباط و تشخیص محیط پرتداخل",listOf("مقایسه RSSI شبکه‌های Wi-Fi و شناسایی کانال‌های شلوغ","ثبت افت سیگنال BLE و تغییرات قدرت دریافت","پایش انرژی Sub-GHz با CC1101 در حالت دریافت","گزارش زمان و شدت رخدادهای تداخل"),"گوشی فقط داده‌های Wi-Fi و BLE قابل‌دسترسی را می‌سنجد. تحلیل دقیق طیف RF به گیرنده SDR یا CC1101 متصل به ESP32 نیاز دارد. این بخش قابلیت ارسال پارازیت یا قطع ارتباط ندارد.")
+                                Button(onClick=onWifiScan,modifier=Modifier.fillMaxWidth()){Text("پایش دوباره شبکه‌های Wi-Fi")}
+                                OutlinedButton(onClick=onBleScan,modifier=Modifier.fillMaxWidth()){Text("پایش دستگاه‌های Bluetooth")}
+                            }else{
+                                Button(onClick={onSelect(item)},modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){Text("بررسی / اجرای قابلیت")}
+                            }
                             if(item.action=="usb"){
                                 OutlinedButton(onClick=onUsbScan,modifier=Modifier.fillMaxWidth()){Text("اسکن دوباره USB")}
                                 usbDevices.forEach{Text(it,color=Color.LightGray,fontSize=11.sp)}
