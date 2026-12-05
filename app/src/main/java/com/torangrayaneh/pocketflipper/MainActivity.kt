@@ -673,7 +673,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                         val net=selectedWifi!!
                         DetailCard("صفحه اختصاصی شبکه Wi-Fi",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm • "+net.signalPercent+"٪","فرکانس: "+net.frequency+" MHz","باند: "+net.band,"کانال: "+(if(net.channel>0) net.channel.toString() else "نامشخص"),"امنیت: "+net.security),"این صفحه اطلاعات همان شبکه را نشان می‌دهد. برای اتصال، تنظیمات رسمی Wi-Fi اندروید را باز کنید.")
                         Button(onClick=onWifiScan,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("به‌روزرسانی اسکن")}
-                        OutlinedButton(onClick={onBluetoothSettings},modifier=Modifier.fillMaxWidth()){Text("بازگشت به فهرست شبکه‌ها");selectedWifi=null}
+                        OutlinedButton(onClick={selectedWifi=null},modifier=Modifier.fillMaxWidth()){Text("بازگشت به فهرست شبکه‌ها")}
                     }else if(selectedBle!=null){
                         val dev=selectedBle!!
                         DetailCard("صفحه اختصاصی دستگاه Bluetooth",dev.name,listOf("نشانی: "+dev.address,"قدرت سیگنال: "+dev.rssi+" dBm","قابلیت اتصال: "+if(dev.connectable)"بله" else "خیر","وضعیت GATT: "+if(gattConnected)"متصل" else "متصل نیست"),"عملیات این صفحه به قابلیت‌هایی محدود است که دستگاه واقعاً از طریق BLE/GATT اعلام کرده است.")
