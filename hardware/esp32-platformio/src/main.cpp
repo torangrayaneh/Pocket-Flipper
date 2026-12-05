@@ -48,25 +48,38 @@ static void sendReply(const String& message) {
   }
 }
 
+static int initializeRadio(float frequencyMHz) {
+  if (frequencyMHz < 300.0f || frequencyMHz > 928.0f) return -999;
+  if (!rfReady) {
+    SPI.begin(PF_CC1101_SCK, PF_CC1101_MISO, PF_CC1101_MOSI, PF_CC1101_CS);
+    const int state = rf.begin(frequencyMHz);
+    if (state != RADIOLIB_ERR_NONE) return state;
+    rfReady = true;
+  } else {
+    rf.standby();
+    const int state = rf.setFrequency(frequencyMHz);
+    if (state != RADIOLIB_ERR_NONE) return state;
+  }
+  rfFrequencyMHz = frequencyMHz;
+  return RADIOLIB_ERR_NONE;
+}
+
 static String runCommand(String command) {
   command.trim();
   command.toUpperCase();
   if (command == "PING") return "PONG";
+  if (command == "RF_CHECK") {
+    const int state = initializeRadio(433.92f);
+    if (state != RADIOLIB_ERR_NONE) return String("ERR: CC1101 init failed; code=") + state;
+    rf.standby();
+    rfListening = false;
+    return String("CC1101_OK;FREQ_MHZ=") + String(rfFrequencyMHz, 2) + ";MODE=receive-only";
+  }
   if (command == "RF_STATUS") return String("RF_READY=") + (rfReady ? "1" : "0") + ";RF_LISTENING=" + (rfListening ? "1" : "0") + ";FREQ_MHZ=" + String(rfFrequencyMHz, 2);
   if (command.startsWith("RF_ARM ")) {
     const float requested = command.substring(7).toFloat();
-    if (requested < 300.0f || requested > 928.0f) return "ERR: frequency outside CC1101 range";
-    if (!rfReady) {
-      SPI.begin(PF_CC1101_SCK, PF_CC1101_MISO, PF_CC1101_MOSI, PF_CC1101_CS);
-      const int state = rf.begin(requested);
-      if (state != RADIOLIB_ERR_NONE) return String("ERR: CC1101 init failed; code=") + state;
-      rfReady = true;
-    } else {
-      rf.standby();
-      const int state = rf.setFrequency(requested);
-      if (state != RADIOLIB_ERR_NONE) return String("ERR: frequency setup failed; code=") + state;
-    }
-    rfFrequencyMHz = requested;
+    const int state = initializeRadio(requested);
+    if (state != RADIOLIB_ERR_NONE) return String("ERR: CC1101 init/frequency failed; code=") + state;
     const int rxState = rf.startReceive();
     if (rxState != RADIOLIB_ERR_NONE) return String("ERR: receiver start failed; code=") + rxState;
     rfListening = true;
@@ -80,7 +93,7 @@ static String runCommand(String command) {
   }
   if (command == "INFO") return String("PocketFlipper ESP32; chip=") + ESP.getChipModel() +
       "; revision=" + ESP.getChipRevision() + "; free_heap=" + ESP.getFreeHeap();
-  if (command == "HELP") return "Commands: PING, INFO, HELP, RF_STATUS, RF_ARM <MHz>, RF_STOP";
+  if (command == "HELP") return "Commands: PING, INFO, HELP, RF_CHECK, RF_STATUS, RF_ARM <MHz>, RF_STOP";
   return "ERR: unsupported command; send HELP";
 }
 
@@ -132,6 +145,15 @@ void loop() {
     if (c == '\n' || c == '\r') handleLine(usbLine);
     else if (usbLine.length() < 160) usbLine += c;
     else { usbLine = ""; Serial.println("ERR: command too long"); }
+  }
+  if (rfListening && millis() - lastRfReportMs >= 700) {
+    lastRfReportMs = millis();
+    const float rssi = rf.getRSSI();
+    if (rssi > RF_ACTIVITY_THRESHOLD_DBM) {
+      sendReply(String("RF_ACTIVITY;RSSI_DBM=") + String(rssi, 1) +
+                ";FREQ_MHZ=" + String(rfFrequencyMHz, 2) +
+                ";PAYLOAD_CAPTURE=disabled");
+    }
   }
   delay(2);
 }
