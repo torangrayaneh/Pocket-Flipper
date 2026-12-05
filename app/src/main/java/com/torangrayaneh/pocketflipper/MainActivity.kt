@@ -746,9 +746,11 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 cc1101Ready = cc1101Ready,
                                 connectionStatus = connectionStatus,
                                 onCheckHardware = { if(espRx!=null) onGattWrite(espRx.uuid,"52 46 5F 43 48 45 43 4B 0A") },
-                                onStartSignalCheck = { if(espRx!=null) onGattWrite(espRx.uuid,"52 46 5F 41 52 4D 20 34 33 33 2E 39 32 0A") },
+                                onStartSignalCheck = { frequency -> if(espRx!=null) onGattWrite(espRx.uuid,("RF_ARM " + frequency + "\n").toByteArray(Charsets.UTF_8).joinToString(" ") { "%02X".format(it) }) },
                                 onStopSignalCheck = { if(espRx!=null) onGattWrite(espRx.uuid,"52 46 5F 53 54 4F 50 0A") },
-                                onFindHardware = onBleScan
+                                onFindHardware = onBleScan,
+                                devices = bleDevices.map { it.name to it.address },
+                                onConnectHardware = onBleConnect
                             )
                             DetailCard("مرکز تخصصی ریموت درب و کرکره","ثبت و مدیریت ریموت مجاز",listOf("تشخیص وضعیت اتصال ESP32 و CC1101","بررسی فرکانس و مدل از روی برچسب سازنده","راهنمای ثبت ریموت از مسیر Learn / Pair گیرنده","کنترل از گوشی فقط با کنترلر هوشمند سازگار"),"گوشی به‌تنهایی فرستنده Sub-GHz نیست. برای کنترل از گوشی به کنترلر یا ماژول سازگار نیاز دارید.")
                             listOf(
