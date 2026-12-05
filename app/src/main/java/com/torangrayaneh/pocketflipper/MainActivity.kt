@@ -2,6 +2,10 @@ package com.torangrayaneh.pocketflipper
 
 import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothProfile
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.Context
@@ -46,6 +50,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var usbDevices by mutableStateOf(listOf<String>())
     private var bleDevices by mutableStateOf(listOf<BleDeviceInfo>())
     private var activeScanner:android.bluetooth.le.BluetoothLeScanner?=null
+    private var activeGatt:BluetoothGatt?=null
+    private var gattDetails by mutableStateOf(listOf<String>())
     private var isBleScanning=false
     private var connectionStatus by mutableStateOf("USB-C/OTG و Bluetooth LE آماده بررسی هستند.")
     private val scanHandler=Handler(Looper.getMainLooper())
@@ -74,8 +80,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         refreshUsbDevices()
         setContent {
             PocketFlipperApp(
-                status, tools, connectionStatus, usbDevices, bleDevices,
-                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() },
+                status, tools, connectionStatus, usbDevices, bleDevices, gattDetails,
+                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
             )
         }
@@ -137,6 +143,76 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         } catch (_:SecurityException) { connectionStatus="مجوز Bluetooth داده نشده است." }
     }
 
+    private fun connectBleDevice(address:String) {
+        stopBleScan()
+        if(Build.VERSION.SDK_INT>=31 && ActivityCompat.checkSelfPermission(this,Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.BLUETOOTH_CONNECT),permissionRequestCode)
+            connectionStatus="برای اتصال به دستگاه، مجوز Bluetooth لازم است. پس از تأیید دوباره دستگاه را انتخاب کنید."
+            return
+        }
+        try {
+            activeGatt?.disconnect()
+            activeGatt?.close()
+            activeGatt=null
+            gattDetails=emptyList()
+            val adapter=BluetoothAdapter.getDefaultAdapter() ?: run { connectionStatus="Bluetooth در دسترس نیست."; return }
+            val device=adapter.getRemoteDevice(address)
+            connectionStatus="در حال اتصال GATT به $address ..."
+            activeGatt=device.connectGatt(this,false,object:BluetoothGattCallback() {
+                override fun onConnectionStateChange(gatt:BluetoothGatt,statusCode:Int,newState:Int) {
+                    runOnUiThread {
+                        if(statusCode==BluetoothGatt.GATT_SUCCESS && newState==BluetoothProfile.STATE_CONNECTED) {
+                            connectionStatus="اتصال GATT برقرار شد؛ در حال کشف سرویس‌ها..."
+                            if(Build.VERSION.SDK_INT>=31 && ActivityCompat.checkSelfPermission(this@MainActivity,Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) {
+                                connectionStatus="مجوز Bluetooth برای کشف سرویس‌ها لازم است."
+                            } else gatt.discoverServices()
+                        } else if(newState==BluetoothProfile.STATE_DISCONNECTED) {
+                            connectionStatus="اتصال قطع شد (کد وضعیت: $statusCode). ممکن است دستگاه فقط Beacon باشد یا اتصال را نپذیرد."
+                            gattDetails=emptyList()
+                            if(activeGatt===gatt) { activeGatt?.close(); activeGatt=null }
+                        } else if(statusCode!=BluetoothGatt.GATT_SUCCESS) {
+                            connectionStatus="اتصال GATT ناموفق بود؛ کد خطا: $statusCode"
+                        }
+                    }
+                }
+                override fun onServicesDiscovered(gatt:BluetoothGatt,statusCode:Int) {
+                    val rows=if(statusCode==BluetoothGatt.GATT_SUCCESS) {
+                        gatt.services.flatMap { service ->
+                            val header="سرویس: ${service.uuid}"
+                            listOf(header)+service.characteristics.map { ch ->
+                                val flags=buildList {
+                                    if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) add("خواندن")
+                                    if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE!=0 || ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE!=0) add("نوشتن")
+                                    if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0) add("Notify")
+                                    if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0) add("Indicate")
+                                }.joinToString("، ").ifEmpty { "بدون عملیات عمومی" }
+                                "  • ${ch.uuid} — $flags"
+                            }
+                        }
+                    } else listOf("کشف سرویس‌ها ناموفق بود؛ کد: $statusCode")
+                    runOnUiThread {
+                        gattDetails=rows
+                        connectionStatus=if(statusCode==BluetoothGatt.GATT_SUCCESS) {
+                            if(rows.isEmpty()) "متصل شد، اما سرویس GATT قابل‌نمایشی اعلام نشد."
+                            else "اتصال برقرار است؛ ${gatt.services.size} سرویس کشف شد. فهرست مشخصه‌ها پایین صفحه است."
+                        } else "اتصال برقرار شد اما کشف سرویس‌ها خطا داشت."
+                    }
+                }
+            })
+        } catch(_:SecurityException) {
+            connectionStatus="مجوز اتصال Bluetooth داده نشده است."
+        } catch(e:Exception) {
+            connectionStatus="اتصال ممکن نشد: ${e.message ?: "خطای ناشناخته"}"
+        }
+    }
+
+    private fun disconnectBle() {
+        try { activeGatt?.disconnect(); activeGatt?.close() } catch(_:Exception) {}
+        activeGatt=null
+        gattDetails=emptyList()
+        connectionStatus="اتصال BLE بسته شد."
+    }
+
     private fun stopBleScan() {
         scanHandler.removeCallbacks(stopScanTask)
         val callback=bleScanCallback
@@ -167,6 +243,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     }
     override fun onTagDiscovered(tag:Tag){val id=tag.id.joinToString(""){"%02X".format(it)};val tech=tag.techList.joinToString();runOnUiThread{status="تگ شناسایی شد\nشناسه: $id\nفناوری: $tech"}}
     override fun onPause(){if(readerActive){nfcAdapter?.disableReaderMode(this);readerActive=false};stopBleScan();super.onPause()}
+    override fun onDestroy(){disconnectBle();super.onDestroy()}
 }
 
 private val Ink=Color(0xFF0B1010)
@@ -175,7 +252,7 @@ private val Mint=Color(0xFFB8F36B)
 private val Orange=Color(0xFFFF8A24)
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onDocs:()->Unit){
     var category by remember { mutableStateOf("همه") }
     var showAbout by remember { mutableStateOf(false) }
     val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
@@ -213,8 +290,9 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                     }
                     if(bleDevices.isNotEmpty()){
                         Text("دستگاه‌های BLE: "+bleDevices.size+" دستگاه یکتا",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=6.dp))
-                        bleDevices.take(6).forEach{d->Text(d.name+" • "+d.address+" • "+d.rssi+" dBm",color=Color.LightGray,fontSize=11.sp)}
+                        bleDevices.take(6).forEach{d->Card(Modifier.fillMaxWidth().clickable{onBleConnect(d.address)},colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(10.dp)){Column(Modifier.padding(9.dp)){Text(d.name+" • "+d.rssi+" dBm",color=Mint,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(d.address+"  — لمس برای اتصال GATT",color=Color.LightGray,fontSize=10.sp)}}}
                         if(bleDevices.size>6) Text("و "+(bleDevices.size-6)+" دستگاه دیگر",color=Color.Gray,fontSize=10.sp)
+                        if(gattDetails.isNotEmpty()){Text("سرویس‌ها و مشخصه‌های دستگاه متصل",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=8.dp));gattDetails.take(35).forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}}
                     }
                 }
             }
