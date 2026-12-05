@@ -610,8 +610,16 @@ private val Orange=Color(0xFFFF8A24)
 
 private fun auditWifiPassword(password:String):String {
     if(password.isBlank()) return "رمزی وارد نشده است."
-    val lower=password.lowercase()
-    val common=setOf("12345678","password","password123","123456789","qwerty123","admin123","87654321","11111111","00000000")
+    val lower=password.lowercase().trim()
+    // Local dictionary check only: candidates are compared in memory; no network login is attempted.
+    val common=setOf(
+        "12345678","123456789","1234567890","password","password1","password123",
+        "qwerty","qwerty123","admin","admin123","letmein","welcome","iloveyou",
+        "abc12345","11111111","00000000","87654321","987654321","12341234",
+        "123456789a","wifi12345","internet","changeme","default","guest1234",
+        "azerty123","1q2w3e4r","qazwsx123","passw0rd","dragon123","monkey123"
+    )
+    val dictionaryMatch=lower in common
     var score=0
     val findings=mutableListOf<String>()
     if(password.length>=16) score+=40 else if(password.length>=12) score+=32 else if(password.length>=8) score+=22 else { score+=5; findings.add("طول رمز کمتر از ۸ نویسه است؛ آن را طولانی‌تر کنید.") }
@@ -619,9 +627,9 @@ private fun auditWifiPassword(password:String):String {
     score+=when(pools){4->35;3->28;2->18;else->8}
     val uniqueRatio=password.toSet().size.toFloat()/password.length.coerceAtLeast(1)
     score+=(uniqueRatio*25).toInt()
-    if(lower in common || lower.contains("password") || lower.contains("admin") || lower.contains("qwerty")) {
-        score-=35
-        findings.add("از واژه‌ها و الگوهای بسیار رایج استفاده شده است؛ رمز را کاملاً تغییر دهید.")
+    if(dictionaryMatch || lower.contains("password") || lower.contains("admin") || lower.contains("qwerty") || lower.contains("welcome")) {
+        score-=45
+        findings.add(if(dictionaryMatch) "این رمز در فهرست محلی رمزهای بسیار رایج پیدا شد؛ آن را کاملاً عوض کنید." else "از واژه‌های قابل‌حدس مانند password، admin یا welcome استفاده شده است.")
     }
     if(Regex("(.)\\\\1{3,}").containsMatchIn(password)) {
         score-=15
@@ -631,7 +639,8 @@ private fun auditWifiPassword(password:String):String {
         score-=15
         findings.add("الگوی ترتیبی یا صفحه‌کلیدی شناسایی شد.")
     }
-    if(password.length<12) findings.add("برای Wi-Fi از عبارت عبور تصادفی و حداقل ۱۲ تا ۱۶ نویسه‌ای استفاده کنید.")
+    if(password.length<8) findings.add("این رمز حداقل طول لازم برای WPA2/WPA3-Personal را ندارد؛ یک رمز جدید با حداقل ۱۲ تا ۱۶ نویسه انتخاب کنید.")
+    else if(password.length<16) findings.add("برای مقاومت بهتر، عبارت عبور تصادفی حداقل ۱۶ نویسه‌ای پیشنهاد می‌شود.")
     if(pools<3) findings.add("ترکیب حروف کوچک و بزرگ، عدد و نماد را متنوع‌تر کنید.")
     if(uniqueRatio<0.65f) findings.add("تنوع نویسه‌ها کم است؛ از تکرار و الگوهای قابل‌پیش‌بینی پرهیز کنید.")
     score=score.coerceIn(0,100)
@@ -783,19 +792,19 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
                                 Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                                     Text("Wi-Fi PenTest Lab • ارزیابی رمز",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
-                                    Text("قدرت رمز شبکه آزمایشگاهی یا شبکه‌ای را که مالک آن هستید بررسی کنید. این آزمون آفلاین است و هیچ تلاشی برای اتصال یا حدس رمز روی شبکه انجام نمی‌دهد.",color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
+                                    Text("رمز شبکه خودتان را به‌صورت محلی ارزیابی کنید. تحلیل شامل طول، تنوع نویسه‌ها، الگوهای قابل‌حدس و تطبیق با فهرست آفلاین رمزهای رایج است؛ هیچ تلاشی برای ورود به روتر انجام نمی‌شود.",color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
                                     OutlinedTextField(
                                         value=wifiAuditPassword,
                                         onValueChange={wifiAuditPassword=it;wifiAuditReport=null},
                                         modifier=Modifier.fillMaxWidth(),
-                                        label={Text("رمز آزمایشی خودتان")},
+                                        label={Text("رمز شبکه تحت مالکیت یا مجوز شما")},
                                         singleLine=true,
                                         visualTransformation=PasswordVisualTransformation()
                                     )
                                     Button(onClick={wifiAuditReport=auditWifiPassword(wifiAuditPassword)},modifier=Modifier.fillMaxWidth().heightIn(min=46.dp),enabled=wifiAuditPassword.isNotBlank()){
-                                        Text("تحلیل قدرت رمز")
+                                        Text("تحلیل آفلاین رمز")
                                     }
-                                    Text("رمز واردشده فقط برای محاسبه در همین صفحه استفاده می‌شود و در برنامه ذخیره یا به شبکه‌ای ارسال نمی‌شود.",color=Color.Gray,fontSize=10.sp)
+                                    Text("رمز فقط در حافظه و روی همین گوشی بررسی می‌شود؛ ذخیره، ارسال یا ثبت در گزارش انجام نمی‌شود. برای پاک‌کردن، متن ورودی را حذف کنید.",color=Color.Gray,fontSize=10.sp)
                                     wifiAuditReport?.let{report->StatusCard(report)}
                                 }
                             }
