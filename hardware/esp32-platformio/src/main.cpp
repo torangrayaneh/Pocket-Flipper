@@ -105,6 +105,7 @@ static void runPassiveScan() {
   for (size_t i = 0; i < SCAN_CHANNEL_COUNT; ++i) {
     if (scanCancelled) break;
     const float frequency = SCAN_FREQUENCIES_MHZ[i];
+    radio.standby();
     int state = radio.setFrequency(frequency);
     if (state != RADIOLIB_ERR_NONE) {
       sendReply("SCAN_RESULT;frequency_mhz=" + String(frequency, 2) +
@@ -112,7 +113,8 @@ static void runPassiveScan() {
       continue;
     }
 
-    state = radio.startReceive();
+    // Direct receive mode exposes live RSSI rather than only the last packet RSSI.
+    state = radio.receiveDirect();
     if (state != RADIOLIB_ERR_NONE) {
       sendReply("SCAN_RESULT;frequency_mhz=" + String(frequency, 2) +
                 ";status=RX_START_FAILED;code=" + String(state));
@@ -126,6 +128,7 @@ static void runPassiveScan() {
               ";rssi_dbm=" + String(rssi, 1) +
               ";activity=" + (activity ? "POSSIBLE" : "LOW") +
               ";decoded=false");
+    radio.standby();
   }
 
   radio.startReceive();
