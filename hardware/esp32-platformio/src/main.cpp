@@ -1,5 +1,34 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
+#include <SPI.h>
+#include <RadioLib.h>
+
+#ifndef PF_CC1101_SCK
+#define PF_CC1101_SCK 18
+#endif
+#ifndef PF_CC1101_MISO
+#define PF_CC1101_MISO 19
+#endif
+#ifndef PF_CC1101_MOSI
+#define PF_CC1101_MOSI 23
+#endif
+#ifndef PF_CC1101_CS
+#define PF_CC1101_CS 5
+#endif
+#ifndef PF_CC1101_GDO0
+#define PF_CC1101_GDO0 4
+#endif
+#ifndef PF_CC1101_GDO2
+#define PF_CC1101_GDO2 2
+#endif
+
+// Receive-only activity detector: never decodes or stores remote payloads.
+static CC1101 rf = new Module(PF_CC1101_CS, PF_CC1101_GDO0, RADIOLIB_NC, PF_CC1101_GDO2);
+static bool rfReady = false;
+static bool rfListening = false;
+static float rfFrequencyMHz = 433.92f;
+static unsigned long lastRfReportMs = 0;
+static const float RF_ACTIVITY_THRESHOLD_DBM = -82.0f;
 
 // Pocket Flipper's documented BLE UART profile (Nordic UART Service).
 static const char* DEVICE_NAME = "PocketFlipper-ESP32";
@@ -23,9 +52,35 @@ static String runCommand(String command) {
   command.trim();
   command.toUpperCase();
   if (command == "PING") return "PONG";
+  if (command == "RF_STATUS") return String("RF_READY=") + (rfReady ? "1" : "0") + ";RF_LISTENING=" + (rfListening ? "1" : "0") + ";FREQ_MHZ=" + String(rfFrequencyMHz, 2);
+  if (command.startsWith("RF_ARM ")) {
+    const float requested = command.substring(7).toFloat();
+    if (requested < 300.0f || requested > 928.0f) return "ERR: frequency outside CC1101 range";
+    if (!rfReady) {
+      SPI.begin(PF_CC1101_SCK, PF_CC1101_MISO, PF_CC1101_MOSI, PF_CC1101_CS);
+      const int state = rf.begin(requested);
+      if (state != RADIOLIB_ERR_NONE) return String("ERR: CC1101 init failed; code=") + state;
+      rfReady = true;
+    } else {
+      rf.standby();
+      const int state = rf.setFrequency(requested);
+      if (state != RADIOLIB_ERR_NONE) return String("ERR: frequency setup failed; code=") + state;
+    }
+    rfFrequencyMHz = requested;
+    const int rxState = rf.startReceive();
+    if (rxState != RADIOLIB_ERR_NONE) return String("ERR: receiver start failed; code=") + rxState;
+    rfListening = true;
+    lastRfReportMs = 0;
+    return String("RF_LISTENING;FREQ_MHZ=") + String(rfFrequencyMHz, 2) + ";MODE=carrier-activity-only;PAYLOAD_CAPTURE=disabled";
+  }
+  if (command == "RF_STOP") {
+    if (rfReady) rf.standby();
+    rfListening = false;
+    return "RF_STOPPED";
+  }
   if (command == "INFO") return String("PocketFlipper ESP32; chip=") + ESP.getChipModel() +
       "; revision=" + ESP.getChipRevision() + "; free_heap=" + ESP.getFreeHeap();
-  if (command == "HELP") return "Commands: PING, INFO, HELP";
+  if (command == "HELP") return "Commands: PING, INFO, HELP, RF_STATUS, RF_ARM <MHz>, RF_STOP";
   return "ERR: unsupported command; send HELP";
 }
 
