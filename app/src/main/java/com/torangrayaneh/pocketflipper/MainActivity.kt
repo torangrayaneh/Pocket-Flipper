@@ -391,8 +391,11 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode==permissionRequestCode) {
-            if(grantResults.isNotEmpty() && grantResults.all { it==PackageManager.PERMISSION_GRANTED }) { refreshPairedBluetoothDevices(); startBleScanNow() }
-            else connectionStatus="مجوز اسکن Bluetooth رد شد."
+            if(grantResults.isNotEmpty() && grantResults.all { it==PackageManager.PERMISSION_GRANTED }) {
+                refreshPairedBluetoothDevices()
+                val scanGranted=if(Build.VERSION.SDK_INT>=31) ActivityCompat.checkSelfPermission(this,Manifest.permission.BLUETOOTH_SCAN)==PackageManager.PERMISSION_GRANTED else ActivityCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED
+                if(scanGranted) startBleScanNow()
+            } else connectionStatus="مجوز Bluetooth رد شد؛ برای استفاده از همه امکانات، مجوزهای درخواستی را تأیید کنید."
         }
     }
 
@@ -404,6 +407,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         else {a.enableReaderMode(this,this,NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V,null);readerActive=true;status="اسکن فعال شد؛ تگ آزمایشی خودتان را نزدیک گوشی بگیرید."}
     }
     override fun onTagDiscovered(tag:Tag){val id=tag.id.joinToString(""){"%02X".format(it)};val tech=tag.techList.joinToString();runOnUiThread{status="تگ شناسایی شد\nشناسه: $id\nفناوری: $tech"}}
+    override fun onResume(){super.onResume();refreshMediaControls();refreshPairedBluetoothDevices()}
     override fun onPause(){if(readerActive){nfcAdapter?.disableReaderMode(this);readerActive=false};stopBleScan();super.onPause()}
     override fun onDestroy(){disconnectBle();super.onDestroy()}
 }
