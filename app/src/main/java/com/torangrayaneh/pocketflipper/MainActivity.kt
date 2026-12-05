@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private data class ToolInfo(val name:String,val description:String,val requirement:String,val available:Boolean?=null,val action:String="info")
-private data class BleDeviceInfo(val name:String,val address:String,val rssi:Int)
+private data class BleDeviceInfo(val name:String,val address:String,val rssi:Int,val connectable:Boolean)
 
 class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var nfcAdapter:NfcAdapter?=null
@@ -122,11 +122,11 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         val callback=object:ScanCallback() {
             override fun onScanResult(callbackType:Int,result:ScanResult) {
                 val name=runCatching { result.device.name }.getOrNull() ?: result.scanRecord?.deviceName ?: "بدون نام"
-                val device=BleDeviceInfo(name,result.device.address,result.rssi)
+                val device=BleDeviceInfo(name,result.device.address,result.rssi,result.isConnectable)
                 runOnUiThread {
                     val old=bleDevices.firstOrNull { it.address==device.address }
                     if(old==null) bleDevices=(bleDevices+device).take(30)
-                    else if(kotlin.math.abs(old.rssi-device.rssi)>=5 || (old.name=="بدون نام" && device.name!="بدون نام"))
+                    else if(old.connectable!=device.connectable || kotlin.math.abs(old.rssi-device.rssi)>=5 || (old.name=="بدون نام" && device.name!="بدون نام"))
                         bleDevices=bleDevices.map { if(it.address==device.address) device else it }
                 }
             }
@@ -137,7 +137,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             activeScanner=scanner
             scanner.startScan(callback)
             isBleScanning=true
-            connectionStatus="جست‌وجوی BLE به مدت ۱۰ ثانیه فعال شد. دستگاه‌ها بر اساس آدرس یکتا نمایش داده می‌شوند."
+            connectionStatus="جست‌وجوی BLE به مدت ۱۰ ثانیه فعال شد. دستگاه‌های قابل‌اتصال از Beacon جدا نمایش داده می‌شوند."
             scanHandler.removeCallbacks(stopScanTask)
             scanHandler.postDelayed(stopScanTask,10_000)
         } catch (_:SecurityException) { connectionStatus="مجوز Bluetooth داده نشده است." }
@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                                 connectionStatus="مجوز Bluetooth برای کشف سرویس‌ها لازم است."
                             } else gatt.discoverServices()
                         } else if(newState==BluetoothProfile.STATE_DISCONNECTED) {
-                            connectionStatus="اتصال قطع شد (کد وضعیت: $statusCode). ممکن است دستگاه فقط Beacon باشد یا اتصال را نپذیرد."
+                            connectionStatus=if(statusCode==8) "مهلت اتصال تمام شد (GATT timeout). دستگاه ممکن است از محدوده خارج شده، اتصال را نپذیرد یا تبلیغات BLE آن قابل‌اتصال نباشد." else "اتصال قطع شد (کد وضعیت: $statusCode). دستگاه ممکن است اتصال را نپذیرد."
                             gattDetails=emptyList()
                             if(activeGatt===gatt) { activeGatt?.close(); activeGatt=null }
                         } else if(statusCode!=BluetoothGatt.GATT_SUCCESS) {
@@ -198,7 +198,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                         } else "اتصال برقرار شد اما کشف سرویس‌ها خطا داشت."
                     }
                 }
-            })
+            },BluetoothDevice.TRANSPORT_LE)
         } catch(_:SecurityException) {
             connectionStatus="مجوز اتصال Bluetooth داده نشده است."
         } catch(e:Exception) {
@@ -289,9 +289,10 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                         usbDevices.take(3).forEach{Text(it,color=Color.LightGray,fontSize=11.sp)}
                     }
                     if(bleDevices.isNotEmpty()){
-                        Text("دستگاه‌های BLE: "+bleDevices.size+" دستگاه یکتا",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=6.dp))
-                        bleDevices.take(6).forEach{d->Card(Modifier.fillMaxWidth().clickable{onBleConnect(d.address)},colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(10.dp)){Column(Modifier.padding(9.dp)){Text(d.name+" • "+d.rssi+" dBm",color=Mint,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(d.address+"  — لمس برای اتصال GATT",color=Color.LightGray,fontSize=10.sp)}}}
-                        if(bleDevices.size>6) Text("و "+(bleDevices.size-6)+" دستگاه دیگر",color=Color.Gray,fontSize=10.sp)
+                        Text("دستگاه‌های BLE: "+bleDevices.size+" دستگاه یکتا • قابل‌اتصال: "+bleDevices.count{it.connectable},color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=6.dp))
+                        bleDevices.take(10).forEach{d->Card(Modifier.fillMaxWidth().then(if(d.connectable) Modifier.clickable{onBleConnect(d.address)} else Modifier),colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(10.dp)){Column(Modifier.padding(9.dp)){Text(d.name+" • "+d.rssi+" dBm",color=if(d.connectable) Mint else Orange,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(d.address+"  — "+if(d.connectable) "قابل‌اتصال؛ لمس برای اتصال GATT" else "Beacon / غیرقابل‌اتصال",color=Color.LightGray,fontSize=10.sp)}}}
+                        if(bleDevices.none{it.connectable}) Text("در این اسکن دستگاه قابل‌اتصال پیدا نشد؛ موارد بالا فقط Beacon هستند یا اتصال را اعلام نمی‌کنند.",color=Orange,fontSize=11.sp)
+                        if(bleDevices.size>10) Text("و "+(bleDevices.size-10)+" دستگاه دیگر",color=Color.Gray,fontSize=10.sp)
                         if(gattDetails.isNotEmpty()){Text("سرویس‌ها و مشخصه‌های دستگاه متصل",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=8.dp));gattDetails.take(35).forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}}
                     }
                 }
