@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         setContent {
             PocketFlipperApp(
                 status, tools, connectionStatus, usbDevices, bleDevices, gattDetails, gattCharacteristics, gattConnected,
-                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) },
+                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) }, { uuid, hex -> writeGattCharacteristic(uuid,hex) },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
             )
         }
@@ -253,6 +253,21 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         } catch(_:SecurityException) { connectionStatus="مجوز Bluetooth داده نشده است." } catch(e:Exception) { connectionStatus="آزمایش مشخصه ناموفق بود: ${e.message}" }
     }
 
+    private fun writeGattCharacteristic(uuid:String,hex:String) {
+        val gatt=activeGatt ?: run { connectionStatus="ابتدا به دستگاه BLE متصل شوید."; return }
+        if(Build.VERSION.SDK_INT>=31 && ActivityCompat.checkSelfPermission(this,Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) { connectionStatus="مجوز Bluetooth برای نوشتن لازم است."; return }
+        val clean=hex.replace(" ","").replace(":","")
+        if(clean.isEmpty() || clean.length%2!=0 || !clean.matches(Regex("[0-9A-Fa-f]+"))) { connectionStatus="مقدار باید به‌صورت بایت‌های هگز معتبر باشد؛ نمونه: 01 A0 FF"; return }
+        try {
+            val ch=gatt.services.asSequence().flatMap { it.characteristics.asSequence() }.firstOrNull { it.uuid.toString()==uuid } ?: run { connectionStatus="مشخصه پیدا نشد."; return }
+            if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)==0) { connectionStatus="این مشخصه اجازه نوشتن نمی‌دهد."; return }
+            val bytes=clean.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            val writeType=if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE!=0) android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT else android.bluetooth.BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            val accepted=if(Build.VERSION.SDK_INT>=33) gatt.writeCharacteristic(ch,bytes,writeType)==BluetoothGatt.GATT_SUCCESS else { ch.writeType=writeType; ch.value=bytes; gatt.writeCharacteristic(ch) }
+            connectionStatus=if(accepted) "درخواست نوشتن ${bytes.size} بایت برای $uuid ارسال شد." else "دستگاه درخواست نوشتن را نپذیرفت."
+        } catch(_:SecurityException) { connectionStatus="مجوز Bluetooth داده نشده است." } catch(e:Exception) { connectionStatus="نوشتن ناموفق بود: ${e.message}" }
+    }
+
     private fun disconnectBle() {
         scanHandler.removeCallbacks(gattConnectTimeout)
         try { activeGatt?.disconnect(); activeGatt?.close() } catch(_:Exception) {}
@@ -302,9 +317,11 @@ private val Mint=Color(0xFFB8F36B)
 private val Orange=Color(0xFFFF8A24)
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onDocs:()->Unit){
     var category by remember { mutableStateOf("همه") }
     var showAbout by remember { mutableStateOf(false) }
+    var writeTarget by remember { mutableStateOf<String?>(null) }
+    var writeHex by remember { mutableStateOf("") }
     val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
     fun group(item:ToolInfo):String = when {
         item.name.contains("NFC") || item.name.contains("IR") || item.name.contains("مادون") -> "امکانات گوشی"
@@ -353,7 +370,10 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                         Text("سرویس: ${ch.serviceUuid}",color=Color.LightGray,fontSize=9.sp)
                                         Text("ویژگی‌ها: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0)add("Notify"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0)add("Indicate") }.joinToString("، ").ifEmpty { "بدون عملیات عمومی" },color=Color.LightGray,fontSize=9.sp)
                                         if(ch.value.isNotBlank()) Text("مقدار: ${ch.value}",color=Color.White,fontSize=10.sp)
-                                        Button(onClick={onGattTest(ch.uuid)},modifier=Modifier.fillMaxWidth().heightIn(min=40.dp)) { Text(if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) "خواندن / آزمایش" else "آزمایش اعلان یا قابلیت",fontSize=10.sp) }
+                                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                                            Button(onClick={onGattTest(ch.uuid)},modifier=Modifier.weight(1f).heightIn(min=40.dp)) { Text(if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) "خواندن / آزمایش" else "آزمایش اعلان",fontSize=10.sp) }
+                                            if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0) OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""},modifier=Modifier.weight(1f).heightIn(min=40.dp)) { Text("نوشتن هگز",fontSize=10.sp) }
+                                        }
                                     }
                                 }
                             }
@@ -386,5 +406,6 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             TextButton(onClick=onDocs,modifier=Modifier.fillMaxWidth()){Text("مستندات رسمی Flipper Zero",color=Mint)}
         }
     }
+    if(writeTarget!=null) AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column { Text("UUID: ${writeTarget}",color=Color.LightGray,fontSize=11.sp); OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز (مثلاً 01 A0 FF)")},singleLine=true) }},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
     if(showAbout) AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
 }
