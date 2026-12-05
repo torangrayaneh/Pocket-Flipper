@@ -1,6 +1,8 @@
 package com.torangrayaneh.pocketflipper
 
+import android.content.Context
 import android.content.Intent
+import android.hardware.ConsumerIrManager
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.os.Bundle
@@ -10,9 +12,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,142 +23,91 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private data class ToolInfo(val name:String,val description:String,val requirement:String,val available:Boolean?=null,val action:String="info")
+
 class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
-    private var nfcAdapter: NfcAdapter? = null
-    private var nfcEnabled = false
-    private var status by mutableStateOf("برنامه اجرا شد؛ یک ابزار را انتخاب کنید.")
+    private var nfcAdapter:NfcAdapter?=null
+    private var readerActive=false
+    private var status by mutableStateOf("یک ابزار را انتخاب کنید.")
+    private var tools by mutableStateOf(listOf<ToolInfo>())
 
-    override fun onCreate(savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
-        nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        setContent {
-            PocketFlipperApp(
-                status = status,
-                onNfc = { toggleNfc() },
-                onBluetooth = { openBluetoothSettings() },
-                onModule = { name -> explainModule(name) }
-            )
+        nfcAdapter=NfcAdapter.getDefaultAdapter(this)
+        val ir=getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager
+        val ble=packageManager.hasSystemFeature("android.hardware.bluetooth_le")
+        val usb=packageManager.hasSystemFeature("android.hardware.usb.host")
+        tools=listOf(
+            ToolInfo("NFC 13.56 MHz","خواندن شناسه و فناوری تگ‌های سازگار؛ فقط داده‌های قابل‌خواندن نمایش داده می‌شود.","گوشی دارای NFC و روشن بودن آن",nfcAdapter!=null,"nfc"),
+            ToolInfo("Bluetooth LE","بازکردن تنظیمات بلوتوث برای اتصال تجهیزات BLE و ماژول‌های جانبی.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
+            ToolInfo("Infrared (IR)","بررسی فرستنده IR داخلی برای کنترل لوازم شخصی با پروتکل سازگار.","گوشی دارای IR blaster یا فرستنده USB جانبی",ir?.hasIrEmitter()==true,"ir"),
+            ToolInfo("Sub-GHz","تحلیل آزمایشگاهی سیگنال‌های مجاز؛ ارسال تابع قوانین باند و توان منطقه است.","ماژول CC1101 با رابط USB/BLE و درایور سازگار",false),
+            ToolInfo("RFID 125 kHz","خواندن تگ‌های آزمایشی متعلق به شما؛ NFC گوشی این فرکانس را پشتیبانی نمی‌کند.","ماژول RFID 125 kHz مانند RDM6300 یا برد سازگار",false),
+            ToolInfo("iButton / 1-Wire","بررسی باس 1-Wire و کلیدهای آزمایشی خودتان.","مبدل 1-Wire به USB-UART یا برد میکروکنترلری",false),
+            ToolInfo("GPIO / UART","عیب‌یابی بردها و مشاهده داده سریال؛ اتصال مستقیم GPIO گوشی ممکن نیست.","USB-OTG + USB-UART؛ برد رابط 3.3V برای GPIO",usb,"usb"),
+            ToolInfo("I2C / SPI","توسعه و عیب‌یابی باس‌های الکترونیکی با رابط جانبی.","برد واسط USB/BLE با firmware و پروتکل مشخص",false),
+            ToolInfo("اتصال به Flipper Zero واقعی","در مراحل بعد: همگام‌سازی، مدیریت فایل و فرمان‌های پشتیبانی‌شده از طریق BLE.","خود دستگاه Flipper Zero و Bluetooth فعال",false),
+            ToolInfo("آرشیو و گزارش آزمایش","ذخیره‌سازی محلی یادداشت‌ها و نتایج آزمایش در نسخه بعدی.","حافظه داخلی گوشی",true)
+        )
+        setContent { PocketFlipperApp(status,tools,{handleTool(it)},{startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero")))}) }
+    }
+
+    private fun handleTool(item:ToolInfo) {
+        when(item.action) {
+            "nfc" -> startNfc()
+            "bluetooth" -> { status="تنظیمات Bluetooth باز شد؛ دستگاه جانبی را از آنجا متصل کنید."; startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            "ir" -> { val m=getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager; status=if(m?.hasIrEmitter()==true) "فرستنده IR داخلی شناسایی شد؛ بخش کنترل در توسعه بعدی فعال می‌شود." else "این گوشی فرستنده IR داخلی ندارد؛ از فرستنده IR USB-C/BLE سازگار استفاده کنید." }
+            "usb" -> { status="برای UART از USB-OTG و مبدل USB-UART استفاده کنید. برای GPIO حتماً برد رابط محافظت‌شده با سطح منطقی 3.3V لازم است." }
+            else -> status="${item.name}\nنیازمندی: ${item.requirement}\nاین بخش تا اتصال سخت‌افزار و پیاده‌سازی درایور فعال نیست."
         }
     }
 
-    private fun toggleNfc() {
-        val adapter = nfcAdapter
-        if (adapter == null) {
-            status = "این گوشی سخت‌افزار NFC ندارد."
-            return
-        }
-        if (!adapter.isEnabled) {
-            status = "NFC خاموش است؛ آن را از تنظیمات گوشی روشن کنید."
-            startActivity(Intent(Settings.ACTION_NFC_SETTINGS))
-            return
-        }
-        if (nfcEnabled) {
-            adapter.disableReaderMode(this)
-            nfcEnabled = false
-            status = "خواندن NFC متوقف شد."
-        } else {
-            adapter.enableReaderMode(
-                this, this,
-                NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
-                    NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V,
-                null
-            )
-            nfcEnabled = true
-            status = "حالت خواندن فعال شد؛ گوشی را به تگ NFC نزدیک کنید."
-        }
+    private fun startNfc() {
+        val a=nfcAdapter
+        if(a==null){status="این گوشی NFC ندارد.";return}
+        if(!a.isEnabled){status="NFC خاموش است؛ ابتدا آن را روشن کنید.";runCatching{startActivity(Intent(Settings.ACTION_NFC_SETTINGS))};return}
+        if(readerActive){a.disableReaderMode(this);readerActive=false;status="خواندن NFC متوقف شد."}
+        else {a.enableReaderMode(this,this,NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or NfcAdapter.FLAG_READER_NFC_F or NfcAdapter.FLAG_READER_NFC_V,null);readerActive=true;status="اسکن فعال شد؛ تگ آزمایشی خودتان را نزدیک گوشی بگیرید."}
     }
-
-    override fun onTagDiscovered(tag: Tag) {
-        val id = tag.id.joinToString("") { "%02X".format(it) }
-        val technologies = tag.techList.joinToString()
-        runOnUiThread {
-            status = "تگ NFC شناسایی شد\nشناسه: $id\nفناوری: $technologies"
-        }
-    }
-
-    override fun onPause() {
-        if (nfcEnabled) {
-            nfcAdapter?.disableReaderMode(this)
-            nfcEnabled = false
-        }
-        super.onPause()
-    }
-
-    private fun openBluetoothSettings() {
-        status = "صفحه تنظیمات Bluetooth باز می‌شود؛ اتصال دستگاه را از آنجا انجام دهید."
-        startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-    }
-
-    private fun explainModule(name: String) {
-        status = when (name) {
-            "Infrared" -> "مادون‌قرمز به فرستنده/گیرنده IR جانبی سازگار نیاز دارد؛ گوشی فقط در صورت داشتن فرستنده IR داخلی می‌تواند ارسال کند."
-            "Sub-GHz" -> "برای Sub-GHz به ماژول رادیویی خارجی سازگار نیاز است. این نسخه هنوز درایور آن را ندارد."
-            "RFID 125 kHz" -> "NFC گوشی کارت‌خوان 125kHz نیست؛ برای این بخش ماژول RFID خارجی لازم است."
-            "GPIO / UART" -> "برای GPIO/UART باید مبدل USB-OTG به UART یا برد جانبی متصل شود؛ پشتیبانی نرم‌افزاری در مرحله بعد اضافه می‌شود."
-            else -> "این ابزار در حال آماده‌سازی است."
-        }
-    }
+    override fun onTagDiscovered(tag:Tag){val id=tag.id.joinToString(""){"%02X".format(it)};val tech=tag.techList.joinToString();runOnUiThread{status="تگ شناسایی شد\nشناسه: $id\nفناوری: $tech"}}
+    override fun onPause(){if(readerActive){nfcAdapter?.disableReaderMode(this);readerActive=false};super.onPause()}
 }
 
-private val Ink = Color(0xFF101414)
-private val Panel = Color(0xFF1B2422)
-private val Mint = Color(0xFFB8F36B)
+private val Ink=Color(0xFF0B1010)
+private val Panel=Color(0xFF182321)
+private val Mint=Color(0xFFB8F36B)
+private val Orange=Color(0xFFFF8A24)
 
 @Composable
-fun PocketFlipperApp(
-    status: String,
-    onNfc: () -> Unit,
-    onBluetooth: () -> Unit,
-    onModule: (String) -> Unit
-) {
-    val modules = listOf(
-        "NFC" to "خواندن تگ‌های سازگار",
-        "Bluetooth" to "بازکردن تنظیمات BLE",
-        "Infrared" to "نیازمند فرستنده IR",
-        "Sub-GHz" to "نیازمند ماژول رادیویی",
-        "RFID 125 kHz" to "نیازمند سخت‌افزار جداگانه",
-        "GPIO / UART" to "نیازمند USB-OTG و مبدل"
-    )
-    MaterialTheme(colorScheme = darkColorScheme(primary = Mint, background = Ink, surface = Panel)) {
-        Column(Modifier.fillMaxSize().background(Ink).padding(18.dp)) {
-            Text("POCKET FLIPPER", color = Mint, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Spacer(Modifier.height(8.dp))
-            Text("مرکز کنترل", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.Bold)
-            Text("ابزارهای گوشی و ماژول‌های جانبی", color = Color.LightGray, fontSize = 14.sp)
-            Spacer(Modifier.height(16.dp))
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("وضعیت و پیام ابزار", color = Mint, fontWeight = FontWeight.Bold)
-                    Text(status, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(top = 9.dp))
-                }
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,onSelect:(ToolInfo)->Unit,onDocs:()->Unit){
+    MaterialTheme(colorScheme=darkColorScheme(primary=Mint,secondary=Orange,background=Ink,surface=Panel)){
+        Column(Modifier.fillMaxSize().background(Ink).padding(horizontal=16.dp,vertical=14.dp)){
+            Text("POCKET FLIPPER",color=Orange,fontSize=12.sp,fontWeight=FontWeight.Black,letterSpacing=2.sp)
+            Text("مرکز ابزارهای سخت‌افزاری",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
+            Text("امکانات گوشی + ماژول‌های توسعه",color=Color.LightGray,fontSize=13.sp)
+            Spacer(Modifier.height(12.dp))
+            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
+                Column(Modifier.padding(14.dp)){Text("وضعیت",color=Mint,fontWeight=FontWeight.Bold);Text(status,color=Color.White,fontSize=12.sp,modifier=Modifier.padding(top=6.dp))}
             }
-            Spacer(Modifier.height(18.dp))
-            Text("ابزارها — برای اجرا لمس کنید", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(10.dp))
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(modules) { (name, detail) ->
-                    Card(
-                        modifier = Modifier.clickable {
-                            when (name) {
-                                "NFC" -> onNfc()
-                                "Bluetooth" -> onBluetooth()
-                                else -> onModule(name)
+            Spacer(Modifier.height(12.dp))
+            Text("فهرست قابلیت‌ها — برای جزئیات لمس کنید",color=Color.White,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp),modifier=Modifier.weight(1f)){
+                items(tools){item->
+                    Card(modifier=Modifier.fillMaxWidth().clickable{onSelect(item)},colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
+                        Column(Modifier.padding(12.dp)){
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(item.name,color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                                Text(if(item.available==true)"آماده/داخلی" else "نیازمند ماژول یا توسعه",color=Orange,fontSize=10.sp)
                             }
-                        },
-                        colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        Column(Modifier.padding(14.dp).height(92.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                            Text(name, color = Mint, fontWeight = FontWeight.Bold)
-                            Text(detail, color = Color.LightGray, fontSize = 11.sp)
+                            Text(item.description,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
+                            Text("ماژول/نیازمندی: ${item.requirement}",color=Color(0xFFB9C7C2),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
                         }
                     }
                 }
             }
+            TextButton(onClick=onDocs,modifier=Modifier.fillMaxWidth()){Text("مستندات رسمی Flipper Zero",color=Mint)}
+            Text("فقط روی تجهیزات و سامانه‌هایی که مالک آن هستید یا مجوز آزمایش دارید.",color=Color.Gray,fontSize=10.sp)
         }
     }
 }
