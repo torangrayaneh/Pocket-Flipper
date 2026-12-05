@@ -379,8 +379,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                     runOnUiThread { gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=value) else it }; connectionStatus="نتیجه خواندن ${characteristic.uuid}: $value" }
                 }
                 override fun onCharacteristicChanged(gatt:BluetoothGatt,characteristic:android.bluetooth.BluetoothGattCharacteristic) {
-                    val value=characteristic.value?.joinToString(" ") { "%02X".format(it) } ?: "(خالی)"
-                    runOnUiThread { gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=value) else it }; connectionStatus="داده جدید از ${characteristic.uuid}: $value" }
+                    val value=characteristic.value?.toString(Charsets.UTF_8)?.trim()?.ifBlank { "(خالی)" } ?: "(خالی)"
+                    runOnUiThread { gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=value) else it }; connectionStatus="پاسخ ماژول: $value" }
                 }
             },BluetoothDevice.TRANSPORT_LE)
         } catch(_:SecurityException) {
