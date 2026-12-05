@@ -1,6 +1,9 @@
 package com.torangrayaneh.pocketflipper
 
 import com.torangrayaneh.pocketflipper.security.WifiSecurityAudit
+import com.torangrayaneh.pocketflipper.security.WifiAuditInput
+import com.torangrayaneh.pocketflipper.security.WifiAuditReport
+import com.torangrayaneh.pocketflipper.security.WifiSecurityType
 
 import android.Manifest
 import android.net.Uri
@@ -632,6 +635,8 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     var doorGuide by remember { mutableStateOf("یک عملیات را انتخاب کنید تا راهنمای مرحله‌به‌مرحله نمایش داده شود.") }
     var wifiAuditPassword by remember { mutableStateOf("") }
     var wifiAuditReport by remember { mutableStateOf<String?>(null) }
+    var wifiNetworkAudit by remember { mutableStateOf<WifiAuditReport?>(null) }
+    val localContext = androidx.compose.ui.platform.LocalContext.current
     fun back(){ if(selectedWifi!=null) selectedWifi=null else if(selectedBle!=null) selectedBle=null else selectedTool=null }
     BackHandler(enabled=selectedTool!=null || selectedWifi!=null || selectedBle!=null){back()}
     MaterialTheme(colorScheme=darkColorScheme(primary=Mint,secondary=Orange,background=Ink,surface=Panel)){
@@ -782,7 +787,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             Text("شبکه‌های پیدا شده ("+wifiNetworks.size+")",color=Mint,fontWeight=FontWeight.Bold)
                             if(wifiNetworks.isEmpty()) EmptyPanel("هنوز شبکه‌ای پیدا نشده است","اسکن را اجرا کنید؛ نتایج به مجوزهای Android و محدودیت اسکن سیستم وابسته است.")
                             wifiNetworks.forEach{net->
-                                Card(Modifier.fillMaxWidth().clickable{selectedWifi=net},colors=CardDefaults.cardColors(containerColor=if(selectedWifi?.bssid==net.bssid)Color(0xFF23434A) else Panel),shape=RoundedCornerShape(14.dp)){
+                                Card(Modifier.fillMaxWidth().clickable{selectedWifi=net;wifiNetworkAudit=null},colors=CardDefaults.cardColors(containerColor=if(selectedWifi?.bssid==net.bssid)Color(0xFF23434A) else Panel),shape=RoundedCornerShape(14.dp)){
                                     Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
                                         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                             Text(net.ssid,color=Color.White,fontWeight=FontWeight.Bold)
@@ -796,6 +801,36 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             }
                             selectedWifi?.let{net->
                                 DetailCard("جزئیات شبکه انتخاب‌شده",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"رمز عبور شبکه‌های اطراف از طریق اسکن قابل استخراج نیست. برای شبکه‌ای که مالک آن هستید و گوشی به آن متصل است، صفحه رسمی Android امکان نمایش QR اشتراک‌گذاری را در صورت پشتیبانی سازنده فراهم می‌کند.")
+                                Button(onClick={
+                                    val type=when(net.security.uppercase()){
+                                        "WPA3"->WifiSecurityType.WPA3
+                                        "WPA2"->WifiSecurityType.WPA2
+                                        "WPA"->WifiSecurityType.WPA
+                                        "WEP"->WifiSecurityType.WEP
+                                        "باز / بدون رمز"->WifiSecurityType.OPEN
+                                        else->WifiSecurityType.UNKNOWN
+                                    }
+                                    wifiNetworkAudit=WifiSecurityAudit.assessNetwork(WifiAuditInput(ssid=net.ssid,security=type))
+                                },modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("اجرای ارزیابی امنیت شبکه")}
+                                wifiNetworkAudit?.let{report->
+                                    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
+                                        Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                                            Text("گزارش ارزیابی امنیت",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
+                                            Text("امتیاز اولیه: ${report.score}/100 • ریسک: ${report.overallRisk}",color=Orange,fontWeight=FontWeight.Bold)
+                                            Text("این گزارش بر اساس اطلاعات قابل مشاهده اسکن است. موارد WPS، PMF، جداسازی مهمان و نسخه Firmware تا زمان بررسی پنل روتر نامشخص باقی می‌مانند.",color=Color.LightGray,fontSize=10.sp,lineHeight=15.sp)
+                                            report.findings.forEach{finding->
+                                                Text("${finding.severity} • ${finding.title}",color=Color.White,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                                Text("شواهد: ${finding.evidence}",color=Color.LightGray,fontSize=10.sp)
+                                                Text("راهکار: ${finding.remediation}",color=Mint,fontSize=10.sp)
+                                            }
+                                            OutlinedButton(onClick={
+                                                val csv=WifiSecurityAudit.toCsv(report)
+                                                val send=Intent(Intent.ACTION_SEND).apply{type="text/csv";putExtra(Intent.EXTRA_SUBJECT,"گزارش ارزیابی Wi-Fi - ${report.ssid}");putExtra(Intent.EXTRA_TEXT,csv)}
+                                                localContext.startActivity(Intent.createChooser(send,"ارسال گزارش ارزیابی"))
+                                            },modifier=Modifier.fillMaxWidth()){Text("اشتراک‌گذاری گزارش CSV")}
+                                        }
+                                    }
+                                }
                                 Button(onClick=onWifiSettings,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("مدیریت شبکه و نمایش QR رمز در Android")}
                                 Text("پس از بازشدن تنظیمات، شبکه متصل را انتخاب کنید و گزینه Share / اشتراک‌گذاری را بزنید؛ احراز هویت دستگاه ممکن است لازم باشد. این برنامه رمز شبکه‌های دیگران یا رمزهای ذخیره‌شده محافظت‌شده را دور نمی‌زند.",color=Color.LightGray,fontSize=11.sp)
                             }
