@@ -102,9 +102,9 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         val ble=packageManager.hasSystemFeature("android.hardware.bluetooth_le")
         val usb=packageManager.hasSystemFeature("android.hardware.usb.host")
         tools=listOf(
-            ToolInfo("Wi-Fi","اسکن شبکه‌های اطراف، نمایش SSID و BSSID، قدرت سیگنال، فرکانس و نوع امنیت برای عیب‌یابی شبکه‌های مجاز.","Wi-Fi داخلی گوشی و مجوزهای لازم",true,"wifi"),
+            ToolInfo("Wi-Fi & Password Lab","اسکن شبکه‌های اطراف، تحلیل امنیت و دسترسی به اشتراک‌گذاری QR شبکه متصل از مسیر رسمی Android؛ بدون استخراج رمز شبکه‌های دیگران.","Wi-Fi داخلی گوشی و مجوزهای لازم",true,"wifi"),
             ToolInfo("NFC 13.56 MHz","خواندن شناسه و فناوری تگ‌های سازگار؛ فقط داده‌های قابل‌خواندن نمایش داده می‌شود.","گوشی دارای NFC و روشن بودن آن",nfcAdapter!=null,"nfc"),
-            ToolInfo("Bluetooth LE","جست‌وجوی تجهیزات BLE، اتصال GATT، خواندن و نوشتن مشخصه‌های مجاز.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
+            ToolInfo("Bluetooth Security Lab","اسکن BLE، بررسی سرویس‌ها و ویژگی‌های GATT، تحلیل قدرت سیگنال و مدیریت جفت‌سازی از تنظیمات Android.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
             ToolInfo("ریموت درب و پارکینگ","بررسی سازگاری ریموت و گیرنده، راهنمای ثبت ریموت اصلی و کنترل از طریق کنترلر هوشمند مجاز.","ریموت اصلی و گیرنده سازگار یا کنترلر هوشمند دارای مجوز",true,"door"),
             ToolInfo("پل سخت‌افزاری ESP32","جست‌وجو و اتصال به برد ESP32 از طریق BLE؛ سرویس UART پروژه برای ارتباط داده استفاده می‌شود.","ESP32 با firmware مسیر hardware/esp32-platformio",false,"esp32"),
             ToolInfo("Infrared (IR)","بررسی فرستنده IR داخلی برای کنترل لوازم شخصی با پروتکل سازگار.","گوشی دارای IR blaster یا فرستنده USB جانبی",ir?.hasIrEmitter()==true,"ir"),
