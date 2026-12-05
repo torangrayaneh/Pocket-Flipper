@@ -938,10 +938,60 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                         else->{
                             DetailCard(item.name,item.description,listOf("وضعیت: "+if(item.available==true)"قابل بررسی روی گوشی" else "نیازمند ماژول جانبی","نیازمندی: "+item.requirement),"این صفحه ابزارها، وضعیت و راهنمای موردنیاز همین قابلیت را یکجا نمایش می‌دهد.")
                             if(item.action=="jammer"){
-                                Text("مرکز پایش تداخل • بدون ارسال پارازیت",color=Mint,fontWeight=FontWeight.Bold)
-                                DetailCard("تحلیل اختلالات Wi-Fi و Bluetooth","پایش کیفیت ارتباط و تشخیص محیط پرتداخل",listOf("مقایسه RSSI شبکه‌های Wi-Fi و شناسایی کانال‌های شلوغ","ثبت افت سیگنال BLE و تغییرات قدرت دریافت","پایش انرژی Sub-GHz با CC1101 در حالت دریافت","گزارش زمان و شدت رخدادهای تداخل"),"گوشی فقط داده‌های Wi-Fi و BLE قابل‌دسترسی را می‌سنجد. تحلیل دقیق طیف RF به گیرنده SDR یا CC1101 متصل به ESP32 نیاز دارد. این بخش قابلیت ارسال پارازیت یا قطع ارتباط ندارد.")
-                                Button(onClick=onWifiScan,modifier=Modifier.fillMaxWidth()){Text("پایش دوباره شبکه‌های Wi-Fi")}
-                                OutlinedButton(onClick=onBleScan,modifier=Modifier.fillMaxWidth()){Text("پایش دستگاه‌های Bluetooth")}
+                                val channelCounts=wifiNetworks.filter{it.channel>0}.groupingBy{it.channel}.eachCount().toList().sortedByDescending{it.second}
+                                val strongWifi=wifiNetworks.count{it.rssi>=-60}
+                                val weakWifi=wifiNetworks.count{it.rssi<=-80}
+                                val strongBle=bleDevices.count{it.rssi>=-65}
+                                val weakBle=bleDevices.count{it.rssi<=-85}
+                                val busiest=channelCounts.firstOrNull()
+                                val wifiAssessment=when{
+                                    wifiNetworks.isEmpty()->"داده‌ای برای ارزیابی Wi-Fi وجود ندارد؛ اسکن را اجرا کنید."
+                                    busiest!=null && busiest.second>=4->"تراکم قابل‌توجه در کانال ${busiest.first} دیده می‌شود؛ در روتر خود کانال خلوت‌تری را بررسی کنید."
+                                    weakWifi>0->"برخی شبکه‌ها سیگنال ضعیف دارند؛ فاصله، موانع و محل روتر را بررسی کنید."
+                                    else->"از روی اسکن فعلی، ازدحام شدید مشخص نیست؛ نتیجه قطعی نیازمند اندازه‌گیری مکرر است."
+                                }
+                                val bleAssessment=when{
+                                    bleDevices.isEmpty()->"دستگاه BLE شناسایی نشده؛ اسکن را اجرا و دستگاه‌های خودتان را در حالت Advertising قرار دهید."
+                                    weakBle>0->"چند دستگاه BLE با سیگنال ضعیف دیده شده‌اند؛ فاصله و موانع را بررسی کنید."
+                                    else->"دستگاه‌های BLE قابل مشاهده‌اند؛ افت ارتباط را با اندازه‌گیری‌های تکراری مقایسه کنید."
+                                }
+                                Text("مرکز تحلیل تداخل رادیویی • پایش غیرفعال",color=Mint,fontWeight=FontWeight.Bold)
+                                Text("این صفحه فقط داده‌های قابل‌دسترسی Android را تحلیل می‌کند؛ هیچ پارازیت یا فرمان قطع ارتباطی ارسال نمی‌شود.",color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
+                                Text("وضعیت لحظه‌ای Wi-Fi",color=Orange,fontWeight=FontWeight.Bold)
+                                androidx.compose.foundation.layout.FlowRow(
+                                    modifier=Modifier.fillMaxWidth(),
+                                    horizontalArrangement=Arrangement.spacedBy(8.dp),
+                                    verticalArrangement=Arrangement.spacedBy(8.dp)
+                                ){
+                                    listOf("شبکه‌ها" to wifiNetworks.size.toString(),"سیگنال قوی" to strongWifi.toString(),"سیگنال ضعیف" to weakWifi.toString(),"کانال‌های دیده‌شده" to channelCounts.size.toString()).forEach{(label,value)->
+                                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)){
+                                            Column(Modifier.padding(horizontal=12.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                                Text(value,color=Mint,fontWeight=FontWeight.Bold,fontSize=20.sp)
+                                                Text(label,color=Color.LightGray,fontSize=10.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                                DetailCard("تحلیل کانال Wi-Fi",busiest?.let{"کانال پرتراکم فعلی: ${it.first} • ${it.second} شبکه"}?:"اطلاعات کانال در دسترس نیست",channelCounts.take(5).map{"کانال ${it.first}: ${it.second} شبکه"}.ifEmpty{listOf("هنوز داده کانالی ثبت نشده است.")},wifiAssessment)
+                                Text("وضعیت لحظه‌ای Bluetooth LE",color=Orange,fontWeight=FontWeight.Bold)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    listOf("دستگاه‌های دیده‌شده" to bleDevices.size.toString(),"سیگنال قوی" to strongBle.toString(),"سیگنال ضعیف" to weakBle.toString()).forEach{(label,value)->
+                                        Card(Modifier.weight(1f),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)){
+                                            Column(Modifier.fillMaxWidth().padding(9.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                                                Text(value,color=Mint,fontWeight=FontWeight.Bold,fontSize=19.sp)
+                                                Text(label,color=Color.LightGray,fontSize=9.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                                            }
+                                        }
+                                    }
+                                }
+                                DetailCard("تحلیل Bluetooth",bleAssessment,listOf("دستگاه‌های با RSSI برابر یا بالاتر از ‎-65 dBm: $strongBle","دستگاه‌های با RSSI برابر یا پایین‌تر از ‎-85 dBm: $weakBle"),"RSSI فقط قدرت دریافتی تقریبی است و به‌تنهایی وجود جمر یا علت اختلال را اثبات نمی‌کند.")
+                                Text("پایش Sub-GHz و شبکه موبایل",color=Orange,fontWeight=FontWeight.Bold)
+                                DetailCard("محدودیت سخت‌افزار گوشی","گیرنده عمومی Sub-GHz در Android وجود ندارد",listOf("Sub-GHz: برای مشاهده طیف به گیرنده خارجی سازگار نیاز است؛ در این حالت فقط راهنمای نیازمندی نمایش داده می‌شود.","شبکه موبایل: Android اجازه پایش خام طیف یا ارسال اختلال را نمی‌دهد.","تشخیص جمر: از روی RSSI یا فهرست شبکه‌ها به‌تنهایی قابل اثبات نیست."),"برای تحلیل واقعی طیف در آینده می‌توان گیرنده مجاز SDR را از طریق USB-OTG اضافه کرد؛ نسخه فعلی فقط از حسگرها و APIهای عادی گوشی استفاده می‌کند.")
+                                DetailCard("راهنمای کاهش تداخل","اقدامات پیشنهادی برای شبکه خودتان",listOf("روتر Wi-Fi را در محل باز و دور از موانع فلزی قرار دهید.","در تنظیمات روتر، کانال خلوت‌تر را با توجه به محیط انتخاب کنید.","برای دستگاه‌های BLE فاصله را کم و موانع را حذف کنید.","روتر و دستگاه‌ها را به‌روز نگه دارید و تکرارپذیری افت ارتباط را ثبت کنید."),wifiAssessment+"\\n"+bleAssessment)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    Button(onClick=onWifiScan,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("اسکن Wi-Fi")}
+                                    OutlinedButton(onClick=onBleScan,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("اسکن Bluetooth")}
+                                }
                             }else{
                                 Button(onClick={onSelect(item)},modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){Text("بررسی / اجرای قابلیت")}
                             }
