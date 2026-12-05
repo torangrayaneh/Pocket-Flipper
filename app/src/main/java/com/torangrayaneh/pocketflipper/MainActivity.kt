@@ -955,7 +955,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                     weakBle>0->"چند دستگاه BLE با سیگنال ضعیف دیده شده‌اند؛ فاصله و موانع را بررسی کنید."
                                     else->"دستگاه‌های BLE قابل مشاهده‌اند؛ افت ارتباط را با اندازه‌گیری‌های تکراری مقایسه کنید."
                                 }
-                                Text("مرکز تحلیل تداخل رادیویی • پایش غیرفعال",color=Mint,fontWeight=FontWeight.Bold)
+                                Text("Radio Interference Lab • پایش زنده Android",color=Mint,fontWeight=FontWeight.Bold)
                                 Text("این صفحه فقط داده‌های قابل‌دسترسی Android را تحلیل می‌کند؛ هیچ پارازیت یا فرمان قطع ارتباطی ارسال نمی‌شود.",color=Color.LightGray,fontSize=11.sp,lineHeight=16.sp)
                                 Text("وضعیت لحظه‌ای Wi-Fi",color=Orange,fontWeight=FontWeight.Bold)
                                 Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp)){
