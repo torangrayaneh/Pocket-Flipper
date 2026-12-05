@@ -1,54 +1,57 @@
 # Pocket Flipper
 
-اپلیکیشن اندرویدی برای ابزارهای تست و توسعه سخت‌افزار، با داشبورد فارسی و تشخیص امکانات موجود در گوشی.
+اپلیکیشن اندرویدی فارسی برای ابزارهای تست و توسعه سخت‌افزار، با معماری ماژولار و پل سخت‌افزاری ESP32-S3.
 
-## وضعیت فعلی
-- بررسی قابلیت NFC گوشی و خواندن شناسه و فناوری تگ‌های سازگار
-- میانبر تنظیمات Bluetooth
-- تشخیص وجود فرستنده مادون‌قرمز داخلی
-- راهنمای نیازمندی سخت‌افزاری برای هر قابلیت
-- آیکون اختصاصی برنامه
-- پیوند به مستندات رسمی Flipper Zero
+## معماری انتخاب‌شده
 
-## نقشه سخت‌افزار و ماژول‌ها
+- **کنترلر:** ESP32-S3
+- **رادیوی Sub-GHz:** CC1101 از طریق SPI
+- **ارتباط گوشی:** BLE UART (Nordic UART Service) و USB CDC
+- **اپلیکیشن:** Android / Kotlin / Jetpack Compose
+- **پروتکل پایه:** الهام از معماری و فرمت‌های مستند Flipper Zero؛ نه اجرای مستقیم firmware آن روی Android
 
-| قابلیت | سخت‌افزار موردنیاز |
-|---|---|
-| NFC 13.56 MHz | NFC داخلی گوشی؛ محدود به API و کنترلر گوشی |
-| Bluetooth LE | BLE داخلی گوشی و ماژول سازگار |
-| Infrared | فرستنده IR داخلی یا فرستنده USB-C/BLE |
-| Sub-GHz | ماژول رادیویی CC1101 با رابط و firmware سازگار |
-| RFID 125 kHz | ماژول خواندن RFID فرکانس پایین مانند RDM6300 یا برد سازگار |
-| iButton / 1-Wire | مبدل 1-Wire به USB-UART یا برد میکروکنترلری |
-| GPIO / UART | USB-OTG و مبدل USB-UART؛ GPIO از طریق برد رابط 3.3V |
-| I2C / SPI | برد واسط USB/BLE و firmware سازگار |
-| اتصال به Flipper Zero | دستگاه Flipper Zero واقعی با BLE فعال |
+## وضعیت پیاده‌سازی این شاخه
 
-## محدودیت مهم
-گوشی به‌تنهایی معادل سخت‌افزار Flipper Zero نیست. Flipper Zero از تراشه‌ها و مدارهای اختصاصی برای Sub-GHz، RFID فرکانس پایین، NFC، مادون‌قرمز و GPIO استفاده می‌کند. اپلیکیشن فقط قابلیت‌هایی را فعال می‌کند که گوشی یا ماژول متصل واقعاً پشتیبانی کند.
+- داشبورد و ابزارهای Android موجود در مخزن حفظ شده‌اند.
+- صفحه ریموت درب به فرمان‌های وضعیت و اسکن Sub-GHz متصل شده است.
+- firmware برای ESP32-S3 و CC1101 اضافه شده است.
+- اسکن فعلی دریافت غیرفعال RSSI در فرکانس‌های توسعه‌ای تنظیم‌شده است؛ نتیجه RSSI به‌تنهایی پروتکل یا کد ریموت را تشخیص نمی‌دهد.
+- پاسخ‌های متنی BLE در برنامه به‌صورت UTF-8 نمایش داده می‌شوند.
+- CI برای ساخت APK و firmware ESP32-S3 در همین شاخه فعال شده است.
 
-این پروژه برای آزمایش تجهیزات شخصی یا سامانه‌هایی است که مجوز تست آن‌ها را دارید. قابلیت‌های کپی یا دور زدن کلیدها و کنترل دسترسی در محدوده این برنامه نیستند.
+## سخت‌افزار و سیم‌کشی
 
-## منابع رسمی و مبنای سازگاری
+| CC1101 | ESP32-S3 GPIO |
+|---|---:|
+| VCC | 3V3 |
+| GND | GND |
+| SCK | 12 |
+| SI / MOSI | 11 |
+| SO / MISO | 13 |
+| CSN | 10 |
+| GDO0 | 9 |
+| GDO2 | بدون اتصال |
+
+پایه‌ها در firmware با ماکروهای `PF_CC1101_*` قابل تغییر هستند. پیش از اتصال، پین‌آوت دقیق برد را بررسی کنید. به پایه‌های GPIO ولتاژ 5V ندهید.
+
+## فرمان‌های Firmware
+
+- `PING`
+- `INFO`
+- `HELP`
+- `SUBGHZ_STATUS`
+- `SUBGHZ_SCAN`
+- `SUBGHZ_STOP`
+
+برای جزئیات ساخت و پروتکل به [راهنمای سخت‌افزار](hardware/esp32-platformio/README.md) مراجعه کنید.
+
+## محدوده عملکرد و ایمنی
+
+این پیاده‌سازی Sub-GHz در این مرحله فقط دریافت و پایش غیرفعال را انجام می‌دهد؛ ارسال، کپی، بازپخش کد یا دورزدن سامانه‌های Rolling Code پیاده‌سازی نشده است. برای ریموت‌های متغیر باید از فرایند رسمی Learn/Pair گیرنده و تجهیزات مجاز استفاده شود. فهرست فرکانس‌ها باید با مقررات کشور محل استفاده تطبیق داده شود.
+
+## منابع
+
 - [Flipper Zero documentation](https://docs.flipper.net/)
-- [Hardware specifications](https://docs.flipper.net/zero/development/hardware/tech-specs)
-- [GPIO and modules](https://docs.flipper.net/zero/gpio-and-modules)
-- [NFC](https://docs.flipper.net/zero/nfc)
-- [Infrared](https://docs.flipper.net/zero/infrared)
-- [Mobile app and BLE connection](https://docs.flipper.net/zero/mobile-app)
-- [Firmware updates](https://docs.flipper.net/zero/basics/firmware-update)
-
-
-## ESP32 bridge (BLE + USB)
-
-نسخه سخت‌افزاری انتخاب‌شده برای توسعه، **ESP32 با BLE و USB** است. پروژه firmware آماده ساخت در مسیر `hardware/esp32-platformio` قرار دارد.
-
-- نام BLE: `PocketFlipper-ESP32`
-- پروفایل BLE UART: Nordic UART Service (NUS)
-- سرویس: `6E400001-B5A3-F393-E0A9-E50E24DCCA9E`
-- دریافت فرمان از گوشی (RX): `6E400002-B5A3-F393-E0A9-E50E24DCCA9E`
-- اعلان پاسخ به گوشی (TX): `6E400003-B5A3-F393-E0A9-E50E24DCCA9E`
-- فرمان‌های تشخیصی فعلی: `PING`، `INFO` و `HELP`
-- USB: سریال 115200؛ در ESP32 معمولی از مبدل USB-UART روی برد و در ESP32-S3 از USB CDC بومی استفاده می‌شود.
-
-برای راه‌اندازی، راهنمای `hardware/esp32-platformio/README.md` را ببینید. این firmware فقط اتصال و سلامت برد را آزمایش می‌کند؛ به‌منزله پیاده‌سازی همه قابلیت‌های Flipper Zero نیست.
+- [Flipper Zero firmware](https://github.com/flipperdevices/flipperzero-firmware)
+- [ESP32-S3 USB Device Stack](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/peripherals/usb_device.html)
+- [RadioLib](https://github.com/jgromes/RadioLib)
