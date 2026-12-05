@@ -128,7 +128,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         refreshPairedBluetoothDevices()
         setContent {
             PocketFlipperApp(
-                status, tools, connectionStatus, usbDevices, bleDevices, wifiNetworks, gattDetails, gattCharacteristics, gattConnected,
+                status, tools, connectionStatus, usbDevices, bleDevices, wifiNetworks, gattDetails, gattCharacteristics, gattConnected, cc1101Ready,
                 pairedBluetoothDevices, selectedAudioDevice, audioRouteDescription, mediaVolume, maxMediaVolume, mediaMuted,
                 selectedBleDeviceName, hasBluetoothAudioOutput,
                 { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { scanWifiNetworks() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) }, { uuid, hex -> writeGattCharacteristic(uuid,hex) },
@@ -504,7 +504,7 @@ private val Orange=Color(0xFFFF8A24)
 
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,cc1101Ready:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onDocs:()->Unit){
     var selectedTool by remember { mutableStateOf<ToolInfo?>(null) }
     var selectedWifi by remember { mutableStateOf<WifiNetworkInfo?>(null) }
     var selectedBle by remember { mutableStateOf<BleDeviceInfo?>(null) }
