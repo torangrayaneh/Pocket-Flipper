@@ -780,6 +780,12 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             StatusCard(connectionStatus)
                             OutlinedButton(onClick=onWifiQrScan,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("خواندن رمز از تصویر QR وای‌فای")}
                             Text("تصویر QR اشتراک‌گذاری شبکه خودتان را از گالری انتخاب کنید؛ رمز فقط از همان QR استخراج می‌شود.",color=Color.LightGray,fontSize=10.sp)
+                            WifiPenTestLab(
+                                networks = wifiNetworks.map { net ->
+                                    WifiAuditNetwork(net.ssid, net.bssid, net.security, net.band, net.rssi, net.frequency, net.channel)
+                                },
+                                usbDevices = usbDevices
+                            )
                             Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
                                 Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                                     Text("Wi-Fi PenTest Lab • ارزیابی رمز",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
