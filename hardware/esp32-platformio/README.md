@@ -74,3 +74,7 @@ Pinouts differ across boards. Change the `PF_CC1101_*` build definitions for you
 - `RF_ACTIVITY` notifications include only frequency and RSSI; payload capture is disabled.
 
 This is **not** a universal one-press remote copier. A detected carrier does not identify a valid protocol or make a replacement transmitter. For rolling-code vehicles, gates, and access systems, enroll a manufacturer-approved transmitter using the official receiver/vehicle procedure. Frequency use and transmit permissions vary by country; this firmware feature is receive-only.
+
+### ESP32-S3 DevKitC-1 pin map used by this build
+
+For the PlatformIO `esp32-s3-devkitc-1` environment the configured pins are SCK=12, MISO=13, MOSI=11, CS=10, GDO0=9, GDO2=8. Confirm these pins are free on the exact board revision before wiring. If your board differs, edit the `PF_CC1101_*` definitions in that environment and rebuild.
