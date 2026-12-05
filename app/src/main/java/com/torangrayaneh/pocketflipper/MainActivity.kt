@@ -38,6 +38,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var gattDetails by mutableStateOf(listOf<String>())
     private var gattCharacteristics by mutableStateOf(listOf<GattCharacteristicInfo>())
     private var gattConnected by mutableStateOf(false)
+    private var cc1101Ready by mutableStateOf(false)
     private var selectedBleDeviceName by mutableStateOf<String?>(null)
     private var hasBluetoothAudioOutput by mutableStateOf(false)
     private val gattConnectTimeout=Runnable { if(!gattConnected && activeGatt!=null) { runCatching { activeGatt?.disconnect(); activeGatt?.close() }; activeGatt=null; connectionStatus="مهلت اتصال GATT تمام شد؛ دستگاه پاسخ نداد یا اتصال را نپذیرفت." } }
@@ -317,6 +320,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             gattDetails=emptyList()
             gattCharacteristics=emptyList()
             gattConnected=false
+            cc1101Ready=false
             selectedBleDeviceName=selected?.name ?: "دستگاه BLE"
             val adapter=BluetoothAdapter.getDefaultAdapter() ?: run { connectionStatus="Bluetooth در دسترس نیست."; return }
             val device=adapter.getRemoteDevice(address)
@@ -389,8 +393,16 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                     runOnUiThread { gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=value) else it }; connectionStatus="نتیجه خواندن ${characteristic.uuid}: $value" }
                 }
                 override fun onCharacteristicChanged(gatt:BluetoothGatt,characteristic:android.bluetooth.BluetoothGattCharacteristic) {
-                    val value=characteristic.value?.joinToString(" ") { "%02X".format(it) } ?: "(خالی)"
-                    runOnUiThread { gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=value) else it }; connectionStatus="داده جدید از ${characteristic.uuid}: $value" }
+                    val bytes=characteristic.value ?: byteArrayOf()
+                    val value=bytes.joinToString(" ") { "%02X".format(it) }
+                    val message=runCatching { String(bytes, Charsets.UTF_8).trim() }.getOrDefault("")
+                    runOnUiThread {
+                        gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=message.ifBlank { value }) else it }
+                        if(message.startsWith("CC1101_OK")) { cc1101Ready=true; connectionStatus="CC1101_OK • ماژول CC1101 پاسخ داد. $message" }
+                        else if(message.startsWith("ERR: CC1101")) { cc1101Ready=false; connectionStatus="ماژول CC1101 شناسایی نشد: $message" }
+                        else if(message.startsWith("RF_ACTIVITY")) { connectionStatus="فعالیت سیگنال مشاهده شد؛ محتوای ریموت دریافت نمی‌شود. $message" }
+                        else { connectionStatus="پاسخ برد: ${message.ifBlank { value }}" }
+                    }
                 }
             },BluetoothDevice.TRANSPORT_LE)
         } catch(_:SecurityException) {
@@ -519,7 +531,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             if(selectedTool==null){
                 Text("یک بخش را انتخاب کنید",color=Color.LightGray,fontSize=12.sp)
                 Spacer(Modifier.height(8.dp))
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=12.dp)){
+                LazyVerticalGrid(columns=GridCells.Fixed(2),modifier=Modifier.weight(1f).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=12.dp)){
                     items(tools,key={it.action}){
                         val item=it
                         val subtitle=when(item.action){
@@ -543,16 +555,13 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 else->onSelect(item)
                             }
                         },colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
-                            Row(Modifier.fillMaxWidth().padding(15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                                Box(Modifier.size(48.dp).background(Color(0xFF173642),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
-                                    Text(when(item.action){"wifi"->"◉";"bluetooth"->"ᛒ";"door"->"⌁";"esp32"->"▦";"nfc"->"▤";"ir"->"⌁";else->"◈"},color=Mint,fontSize=25.sp,fontWeight=FontWeight.Bold)
+                            Column(Modifier.fillMaxWidth().heightIn(min=176.dp).padding(horizontal=10.dp, vertical=13.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)){
+                                Box(Modifier.size(44.dp).background(Color(0xFF173642),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
+                                    Text(when(item.action){"wifi"->"◉";"bluetooth"->"ᛒ";"door"->"⌁";"esp32"->"▦";"nfc"->"▤";"ir"->"⌁";else->"◈"},color=Mint,fontSize=24.sp,fontWeight=FontWeight.Bold)
                                 }
-                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                                    Text(item.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp)
-                                    Text(subtitle,color=Color.LightGray,fontSize=11.sp)
-                                    Text(if(item.available==true)"قابلیت داخلی / آماده بررسی" else "نیازمند ماژول یا سخت‌افزار جانبی",color=Orange,fontSize=10.sp)
-                                }
-                                Text("›",color=Mint,fontSize=27.sp)
+                                Text(item.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=13.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=2,minLines=2)
+                                Text(subtitle,color=Color.LightGray,fontSize=10.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center,maxLines=3,minLines=2,lineHeight=14.sp)
+                                Text(if(item.available==true)"آماده بررسی" else "نیازمند سخت‌افزار",color=Orange,fontSize=9.sp,textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                             }
                         }
                     }
@@ -730,8 +739,17 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             }
                         }
                         "door"->{
-                            RemoteLearningScreen()
-                            DetailCard("مرکز تخصصی ریموت درب و کرکره","کنترلر و ریموت مجاز",listOf("بررسی فرکانس و مدل از روی برچسب سازنده","ثبت ریموت اصلی از مسیر Learn / Pair گیرنده","کنترل با گوشی از طریق رله هوشمند سازگار","عیب‌یابی باتری، آنتن، تغذیه و ورودی شستی"),"گوشی به‌تنهایی فرستنده Sub-GHz نیست. برای کنترل از گوشی به کنترلر یا ماژول سازگار نیاز دارید.")
+                            val espRx=gattCharacteristics.firstOrNull { it.uuid.equals("6e400002-b5a3-f393-e0a9-e50e24dcca9e",true) && it.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0 }
+                            RemoteLearningScreen(
+                                hardwareConnected = gattConnected && espRx!=null,
+                                cc1101Ready = cc1101Ready,
+                                connectionStatus = connectionStatus,
+                                onCheckHardware = { if(espRx!=null) onGattWrite(espRx.uuid,"52 46 5F 43 48 45 43 4B 0A") },
+                                onStartSignalCheck = { if(espRx!=null) onGattWrite(espRx.uuid,"52 46 5F 41 52 4D 20 34 33 33 2E 39 32 0A") },
+                                onStopSignalCheck = { if(espRx!=null) onGattWrite(espRx.uuid,"52 46 5F 53 54 4F 50 0A") },
+                                onFindHardware = onBleScan
+                            )
+                            DetailCard("مرکز تخصصی ریموت درب و کرکره","ثبت و مدیریت ریموت مجاز",listOf("تشخیص وضعیت اتصال ESP32 و CC1101","بررسی فرکانس و مدل از روی برچسب سازنده","راهنمای ثبت ریموت از مسیر Learn / Pair گیرنده","کنترل از گوشی فقط با کنترلر هوشمند سازگار"),"گوشی به‌تنهایی فرستنده Sub-GHz نیست. برای کنترل از گوشی به کنترلر یا ماژول سازگار نیاز دارید.")
                             listOf(
                                 "مشخصات ریموت" to "فرکانس، مدل و نوع پروتکل را از برچسب یا دفترچه سازنده بررسی کنید؛ تشخیص قطعی از ظاهر ممکن نیست.",
                                 "ثبت ریموت اصلی" to "طبق دفترچه گیرنده، حالت Learn/Pair را فعال کنید و ریموت اصلی مجاز را ثبت کنید. حسگر مانع و توقف اضطراری را نیز آزمایش کنید.",
