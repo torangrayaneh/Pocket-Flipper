@@ -102,6 +102,10 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             ToolInfo("iButton / 1-Wire","راهنمای عیب‌یابی باس 1-Wire و تجهیزات آزمایشگاهی متعلق به شما.","مبدل 1-Wire یا رابط مناسب متصل به ESP32",false,"ibutton"),
             ToolInfo("GPIO / UART","بررسی دستگاه USB و راهنمای ارتباط سریال؛ اتصال مستقیم پایه‌های گوشی به GPIO ممنوع است.","USB-OTG + مبدل USB-UART یا برد رابط محافظت‌شده 3.3V",usb,"usb"),
             ToolInfo("I2C / SPI","راهنمای عیب‌یابی باس‌های I2C و SPI از طریق برد واسط.","برد واسط USB/BLE و firmware سازگار",false,"bus"),
+            ToolInfo("USB HID / BadUSB آزمایشگاهی","نمایش راهنمای آزمون ورودی صفحه‌کلید و بررسی سازگاری USB HID؛ اجرای خودکار اسکریپت یا فرمان مخرب وجود ندارد.","ESP32-S3 یا برد USB HID سازگار؛ فقط روی دستگاه آزمایشی خودتان",false,"badusb"),
+            ToolInfo("U2F / امنیت کلید","راهنمای بررسی کلید امنیتی و استانداردهای احراز هویت؛ گوشی به‌تنهایی جایگزین کلید سخت‌افزاری نیست.","کلید امنیتی FIDO2/U2F سازگار",false,"u2f"),
+            ToolInfo("Wi-Fi Devboard","نمایش وضعیت اتصال برد توسعه Wi-Fi و راهنمای تست شبکه آزمایشگاهی مجاز.","برد توسعه Wi-Fi سازگار و firmware مستند",false,"wifidev"),
+            ToolInfo("برنامه‌ها و ابزارهای توسعه","فهرست ابزارهای آموزشی، ثبت نتایج و راهنمای توسعه افزونه‌ها.","حافظه گوشی؛ قابلیت‌های رادیویی نیازمند ماژول واقعی",true,"apps"),
             ToolInfo("اتصال به Flipper Zero واقعی","جست‌وجوی دستگاه و نمایش راهنمای اتصال؛ فرمان‌های اختصاصی فقط با پروتکل سازگار فعال می‌شوند.","دستگاه Flipper Zero واقعی با BLE یا USB فعال",false,"flipper"),
             ToolInfo("آرشیو و گزارش آزمایش","نمایش وضعیت قابلیت‌ها و راهنمای ثبت نتایج تست در حافظه گوشی.","حافظه داخلی گوشی",true,"archive")
         )
@@ -481,6 +485,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
     var searchQuery by remember { mutableStateOf("") }
     var writeTarget by remember { mutableStateOf<String?>(null) }
     var writeHex by remember { mutableStateOf("") }
+    var doorGuide by remember { mutableStateOf("یک عملیات را انتخاب کنید تا راهنمای مرحله‌به‌مرحله نمایش داده شود.")}
     val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
     fun group(item:ToolInfo):String = when {
         item.name.contains("NFC") || item.name.contains("IR") -> "امکانات گوشی"
@@ -526,13 +531,22 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                 val item=selectedTool!!
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=8.dp)){
                     if(item.action=="door") {
-                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp),modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
-                            Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Text("راهنمای ساده ریموت درب",color=Mint,fontWeight=FontWeight.Bold,fontSize=16.sp)
-                                Text("۱) مدل ریموت و فرکانس درج‌شده روی بدنه را بررسی کنید.\n۲) مدل گیرنده یا برد کنترل درب را از برچسب آن بخوانید.\n۳) برای افزودن ریموت جدید، فقط از روش رسمی Pair/Learn سازنده و با اجازه مالک استفاده کنید.\n۴) برای کنترل از راه دور، از رله هوشمند سازگار با ورودی فرمان گیرنده استفاده کنید.",color=Color.White,fontSize=12.sp)
-                                Text("قابلیت‌های قابل ارائه در این نسخه",color=Orange,fontWeight=FontWeight.Bold)
-                                Text("• تشخیص نیاز به ماژول IR یا RF و بررسی سازگاری\n• راهنمای اتصال کنترلر هوشمند\n• عیب‌یابی باتری، برد و گیرنده\n• آموزش ثبت ریموت اصلی از مسیر رسمی سازنده",color=Color.LightGray,fontSize=12.sp)
-                                Text("امنیت: دریافت، استخراج، کپی یا بازپخش کدهای بازکننده درب و دورزدن Rolling Code در برنامه فعال نیست.",color=Orange,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                Text("مرکز تخصصی ریموت کرکره‌ای",color=Mint,fontWeight=FontWeight.Bold,fontSize=17.sp)
+                                Text("این بخش برای ریموت و گیرنده‌ای است که مالک آن هستید یا مجوز کار روی آن را دارید. گوشی به‌تنهایی فرستنده Sub-GHz نیست.",color=Color.LightGray,fontSize=12.sp)
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick={doorGuide="۱) فرکانس درج‌شده روی ریموت یا دفترچه گیرنده را بررسی کنید؛ معمولاً مقدار روی برچسب یا مشخصات سازنده آمده است. ۲) مدل و نوع مدولاسیون را از دفترچه گیرنده تطبیق دهید. تشخیص قطعی فرکانس از روی ظاهر ریموت ممکن نیست."},modifier=Modifier.weight(1f)) { Text("مشخصات ریموت") }
+                                    OutlinedButton(onClick={doorGuide="۱) برق و ایمنی درب را طبق دفترچه سازنده بررسی کنید. ۲) دکمه Learn/Pair روی گیرنده را طبق دستور سازنده فعال کنید. ۳) دکمه ریموت اصلی مجاز را فشار دهید. ۴) عملکرد توقف اضطراری و حسگر مانع را آزمایش کنید."},modifier=Modifier.weight(1f)) { Text("ثبت ریموت اصلی") }
+                                }
+                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick={doorGuide="برای کنترل با گوشی از کنترلر هوشمند دارای رله خشک و ورودی سازگار با برد درب استفاده کنید. اتصال باید توسط فرد آشنا با برق و طبق نقشه سازنده انجام شود؛ خروجی رله نباید مستقیماً به موتور وصل شود."},modifier=Modifier.weight(1f)) { Text("کنترلر هوشمند") }
+                                    OutlinedButton(onClick={doorGuide="باتری ریموت، خوردگی کنتاکت‌ها، برد ریموت، آنتن گیرنده، تغذیه برد و ورودی شستی دیواری را بررسی کنید. ابتدا با ریموت اصلی از فاصله نزدیک تست کنید."},modifier=Modifier.weight(1f)) { Text("عیب‌یابی") }
+                                }
+                                Text("راهنمای عملیات انتخاب‌شده",color=Orange,fontWeight=FontWeight.Bold,fontSize=13.sp)
+                                Text(doorGuide,color=Color.White,fontSize=12.sp)
+                                Text("ماژول‌های لازم برای کنترل از گوشی: گیرنده/کنترلر رله سازگار با برد کرکره؛ برای ارتباط رادیویی اختصاصی، فرستنده و گیرنده مجاز با فرکانس و پروتکل سازگار.",color=Color.LightGray,fontSize=11.sp)
+                                Text("محدودیت امنیتی: کپی‌برداری یا بازپخش کدهای بازکننده و دورزدن Rolling Code پشتیبانی نمی‌شود. ریموت‌های Rolling Code باید از مسیر رسمی Pair شوند.",color=Orange,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
                             }
                         }
                     }
@@ -735,6 +749,16 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
 
 @Composable
 private fun RadarPanel(title:String,count:Int,levels:List<Int>,emptyText:String) {
+    val sweepTransition=androidx.compose.animation.core.rememberInfiniteTransition(label="radar-sweep")
+    val sweepAngle by sweepTransition.animateFloat(
+        initialValue=0f,
+        targetValue=360f,
+        animationSpec=androidx.compose.animation.core.infiniteRepeatable(
+            animation=androidx.compose.animation.core.tween(durationMillis=2600),
+            repeatMode=androidx.compose.animation.core.RepeatMode.Restart
+        ),
+        label="radar-angle"
+    )
     Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)) {
         Column(Modifier.fillMaxWidth().padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
@@ -747,6 +771,13 @@ private fun RadarPanel(title:String,count:Int,levels:List<Int>,emptyText:String)
                 for(i in 1..3) drawCircle(color=Mint.copy(alpha=0.20f),radius=radius*i/3f,center=center,style=Stroke(width=1.dp.toPx()))
                 drawLine(Mint.copy(alpha=0.25f),Offset(center.x-radius,center.y),Offset(center.x+radius,center.y),1.dp.toPx())
                 drawLine(Mint.copy(alpha=0.25f),Offset(center.x,center.y-radius),Offset(center.x,center.y+radius),1.dp.toPx())
+                val sweepRadians=(sweepAngle*kotlin.math.PI/180.0).toFloat()
+                drawLine(
+                    color=Mint.copy(alpha=0.72f),
+                    start=center,
+                    end=Offset(center.x+kotlin.math.cos(sweepRadians)*radius,center.y+kotlin.math.sin(sweepRadians)*radius),
+                    strokeWidth=2.dp.toPx()
+                )
                 levels.take(24).forEachIndexed { index,rssi ->
                     val strength=((rssi+100).coerceIn(0,70)/70f)
                     val distance=radius*(1f-strength*0.72f)
