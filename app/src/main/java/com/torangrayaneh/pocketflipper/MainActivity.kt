@@ -662,6 +662,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 Text(selectedBleDeviceName,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
                                 if(esp32Rx!=null) {
                                     Text("پروفایل Pocket Flipper ESP32 شناسایی شد. فرمان‌های زیر از UART رسمی همین Firmware ارسال می‌شوند.",color=Color.LightGray,fontSize=11.sp)
+                                    Text("آزمایش اتصال = بررسی پاسخ برد؛ اطلاعات برد = درخواست وضعیت و نسخه؛ راهنما = فهرست فرمان‌های پشتیبانی‌شده.",color=Orange,fontSize=10.sp)
                                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                                         Button(onClick={onGattWrite(esp32Rx.uuid,"50 49 4E 47 0A")},modifier=Modifier.weight(1f).heightIn(min=46.dp)){Text("آزمایش اتصال")}
                                         OutlinedButton(onClick={onGattWrite(esp32Rx.uuid,"49 4E 46 4F 0A")},modifier=Modifier.weight(1f).heightIn(min=46.dp)){Text("اطلاعات برد")}
@@ -686,6 +687,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                 Text(ch.uuid,color=Mint,fontSize=12.sp,fontWeight=FontWeight.Bold)
                                 Text("سرویس: "+ch.serviceUuid,color=Color.LightGray,fontSize=10.sp)
                                 Text("ویژگی‌ها: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0)add("Notify"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0)add("Indicate") }.joinToString("، ").ifEmpty { "بدون عملیات عمومی" },color=Color.LightGray,fontSize=10.sp)
+                                Text("راهنمای عملیات: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن = دریافت مقدار فعلی"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن = ارسال داده مستند سازنده"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)add("اعلان = دریافت تغییرات زنده") }.joinToString(" • "),color=Orange,fontSize=10.sp)
                                 if(ch.value.isNotBlank()) Text("مقدار: "+ch.value,color=Color.White,fontSize=11.sp)
                                 Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                     if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) Button(onClick={onGattTest(ch.uuid)},modifier=Modifier.weight(1f)){Text("خواندن")}
