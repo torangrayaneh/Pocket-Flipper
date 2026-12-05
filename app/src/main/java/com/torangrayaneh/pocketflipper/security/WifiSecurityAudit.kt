@@ -25,8 +25,8 @@ data class WifiAuditReport(
 data class PasswordAssessment(val score: Int, val estimatedStrength: String, val recommendations: List<String>)
 
 /**
- * Local-only Wi-Fi assessment. No authentication attempts, deauthentication,
- * packet injection, password guessing against an AP, or password persistence.
+ * Local-only Wi-Fi security assessment. Password analysis never attempts
+ * authentication, sends credentials, stores them, or guesses against an AP.
  */
 object WifiSecurityAudit {
     fun assessNetwork(input: WifiAuditInput, nowEpochMs: Long = System.currentTimeMillis()): WifiAuditReport {
@@ -35,18 +35,12 @@ object WifiSecurityAudit {
             findings += WifiFinding(id, title, severity, evidence, fix)
         }
         when (input.security) {
-            WifiSecurityType.OPEN -> add("WIFI-OPEN", "شبکه بدون رمزنگاری", FindingSeverity.CRITICAL,
-                "شبکه به‌صورت باز گزارش شده است.", "WPA3-Personal یا WPA2-AES را فعال کنید.")
-            WifiSecurityType.WEP -> add("WIFI-WEP", "استفاده از WEP", FindingSeverity.CRITICAL,
-                "WEP روش قدیمی و ناامن است.", "WEP را حذف و WPA3 یا WPA2-AES را فعال کنید.")
-            WifiSecurityType.WPA -> add("WIFI-WPA", "پروتکل قدیمی WPA", FindingSeverity.HIGH,
-                "نسل قدیمی WPA شناسایی شده است.", "به WPA3 یا WPA2-AES ارتقا دهید و TKIP را خاموش کنید.")
-            WifiSecurityType.WPA2 -> add("WIFI-WPA2", "شبکه WPA2", FindingSeverity.INFO,
-                "WPA2 شناسایی شده؛ نوع رمز و تنظیمات تکمیلی باید در روتر بررسی شوند.", "از AES/CCMP و رمز طولانی و منحصربه‌فرد استفاده کنید.")
-            WifiSecurityType.WPA3 -> add("WIFI-WPA3", "شبکه WPA3", FindingSeverity.INFO,
-                "WPA3 شناسایی شده است.", "به‌روزرسانی firmware و رمز منحصربه‌فرد را حفظ کنید.")
-            WifiSecurityType.UNKNOWN -> add("WIFI-UNKNOWN", "نوع امنیت نامشخص", FindingSeverity.MEDIUM,
-                "اطلاعات اسکن برای تشخیص کافی نیست.", "نوع امنیت و رمزنگاری را در پنل روتر بررسی کنید.")
+            WifiSecurityType.OPEN -> add("WIFI-OPEN", "شبکه بدون رمزنگاری", FindingSeverity.CRITICAL, "شبکه به‌صورت باز گزارش شده است.", "WPA3-Personal یا WPA2-AES را فعال کنید.")
+            WifiSecurityType.WEP -> add("WIFI-WEP", "استفاده از WEP", FindingSeverity.CRITICAL, "WEP روش قدیمی و ناامن است.", "WEP را حذف و WPA3 یا WPA2-AES را فعال کنید.")
+            WifiSecurityType.WPA -> add("WIFI-WPA", "پروتکل قدیمی WPA", FindingSeverity.HIGH, "نسل قدیمی WPA شناسایی شده است.", "به WPA3 یا WPA2-AES ارتقا دهید و TKIP را خاموش کنید.")
+            WifiSecurityType.WPA2 -> add("WIFI-WPA2", "شبکه WPA2", FindingSeverity.INFO, "WPA2 شناسایی شده؛ نوع رمز و تنظیمات تکمیلی باید در روتر بررسی شوند.", "از AES/CCMP و رمز طولانی و منحصربه‌فرد استفاده کنید.")
+            WifiSecurityType.WPA3 -> add("WIFI-WPA3", "شبکه WPA3", FindingSeverity.INFO, "WPA3 شناسایی شده است.", "به‌روزرسانی firmware و رمز منحصربه‌فرد را حفظ کنید.")
+            WifiSecurityType.UNKNOWN -> add("WIFI-UNKNOWN", "نوع امنیت نامشخص", FindingSeverity.MEDIUM, "اطلاعات اسکن برای تشخیص کافی نیست.", "نوع امنیت و رمزنگاری را در پنل روتر بررسی کنید.")
         }
         when (input.wpsEnabled) {
             true -> add("WIFI-WPS", "WPS فعال است", FindingSeverity.HIGH, "WPS فعال گزارش شده است.", "در صورت عدم نیاز WPS را در پنل روتر خاموش کنید.")
@@ -80,28 +74,64 @@ object WifiSecurityAudit {
         return WifiAuditReport(input.ssid, (100 - deduction).coerceIn(0, 100), findings, nowEpochMs)
     }
 
-    /** Local heuristic only; not a password-cracking or crack-time estimate. */
+    /**
+     * Heuristic strength check performed in memory on this device only.
+     * It deliberately does not estimate online/offline cracking time.
+     */
     fun assessPassword(password: CharSequence): PasswordAssessment {
         val value = password.toString()
-        val tips = mutableListOf<String>()
-        var score = 0
-        if (value.length >= 16) score += 35 else if (value.length >= 12) score += 25 else if (value.length >= 8) score += 15
-        if (value.any { it.isLowerCase() }) score += 10
-        if (value.any { it.isUpperCase() }) score += 10
-        if (value.any { it.isDigit() }) score += 10
-        if (value.any { !it.isLetterOrDigit() }) score += 10
-        if (value.toSet().size >= 10) score += 15
-        val common = setOf("password", "password123", "12345678", "qwerty", "admin", "letmein", "welcome")
-        if (value.lowercase() in common) {
-            score = minOf(score, 10)
-            tips += "از رمزهای رایج و قابل حدس استفاده نکنید."
+        if (value.isEmpty()) return PasswordAssessment(0, "وارد نشده", listOf("رمز را فقط برای شبکه‌ای که مالک یا مجاز به ارزیابی آن هستید وارد کنید."))
+
+        val tips = linkedSetOf<String>()
+        val lower = value.lowercase()
+        val distinct = value.toSet().size
+        val hasLower = value.any(Char::isLowerCase)
+        val hasUpper = value.any(Char::isUpperCase)
+        val hasDigit = value.any(Char::isDigit)
+        val hasSymbol = value.any { !it.isLetterOrDigit() }
+        val classes = listOf(hasLower, hasUpper, hasDigit, hasSymbol).count { it }
+        var score = when {
+            value.length >= 20 -> 45
+            value.length >= 16 -> 38
+            value.length >= 12 -> 28
+            value.length >= 8 -> 16
+            else -> 5
         }
-        if (value.length < 16) tips += "یک عبارت عبور تصادفی حداقل ۱۶ کاراکتری انتخاب کنید."
-        if (value.isNotEmpty() && (value.all { it.isDigit() } || value.all { it.isLetter() })) {
-            score = minOf(score, 45)
-            tips += "از ترکیب طولانی‌تر و متنوع‌تر استفاده کنید."
+        score += classes * 8
+        if (distinct >= 12) score += 12 else if (distinct >= 8) score += 7
+
+        val commonPasswords = setOf(
+            "password", "password123", "12345678", "123456789", "1234567890",
+            "qwerty", "qwerty123", "admin", "admin123", "letmein", "welcome",
+            "iloveyou", "abc123", "11111111", "00000000"
+        )
+        val keyboardRuns = listOf("qwerty", "asdfgh", "zxcvbn", "123456", "654321", "qazwsx")
+        val repeated = value.length >= 4 && value.all { it == value.first() }
+        val sequential = keyboardRuns.any { run -> lower.contains(run) }
+        val simpleRepeat = Regex("(.)\\1{2,}").containsMatchIn(value)
+        val onlyOneClass = classes <= 1
+
+        if (lower in commonPasswords) {
+            score = minOf(score, 8)
+            tips += "این رمز در فهرست محلی رمزهای بسیار رایج قرار دارد؛ آن را فوراً عوض کنید."
         }
-        if (tips.isEmpty()) tips += "رمز را منحصربه‌فرد نگه دارید و در حساب‌های دیگر تکرار نکنید."
+        if (sequential) {
+            score -= 22
+            tips += "از توالی صفحه‌کلید یا اعداد پشت‌سرهم استفاده شده است."
+        }
+        if (repeated || simpleRepeat) {
+            score -= 18
+            tips += "تکرار زیاد نویسه‌ها قابلیت حدس‌پذیری را افزایش می‌دهد."
+        }
+        if (onlyOneClass) {
+            score -= 12
+            tips += "رمز فقط از یک نوع نویسه تشکیل شده است."
+        }
+        if (value.length < 16) tips += "برای Wi-Fi یک عبارت عبور تصادفی و منحصربه‌فرد با حداقل ۱۶ نویسه انتخاب کنید."
+        if (distinct < minOf(value.length, 8)) tips += "تنوع نویسه‌ها کم است؛ از الگوهای تکراری دوری کنید."
+        if (value.any(Char::isWhitespace)) tips += "فاصله‌ها ممکن است هنگام ورود روی بعضی دستگاه‌ها خطا ایجاد کنند؛ سازگاری کلاینت‌ها را بررسی کنید."
+        if (tips.isEmpty()) tips += "رمز از نظر الگوهای پایه مناسب است؛ آن را منحصربه‌فرد نگه دارید و در حساب دیگری تکرار نکنید."
+
         val bounded = score.coerceIn(0, 100)
         val label = when {
             bounded < 30 -> "ضعیف"
@@ -109,7 +139,7 @@ object WifiSecurityAudit {
             bounded < 80 -> "خوب"
             else -> "قوی"
         }
-        return PasswordAssessment(bounded, label, tips)
+        return PasswordAssessment(bounded, label, tips.toList())
     }
 
     fun toCsv(report: WifiAuditReport): String = buildString {
