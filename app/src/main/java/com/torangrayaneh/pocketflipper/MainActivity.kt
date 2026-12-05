@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         connectionStatus=if(bleDevices.isEmpty()) "اسکن پایان یافت؛ دستگاه BLE پیدا نشد." else "اسکن پایان یافت؛ ${bleDevices.size} دستگاه BLE پیدا شد. اتصال GATT و پروتکل اختصاصی در مرحله بعد اضافه می‌شود."
     }
 
-    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<out String>,grantResults:IntArray) {
+    override fun onRequestPermissionsResult(requestCode:Int,permissions:Array<String>,grantResults:IntArray) {
         super.onRequestPermissionsResult(requestCode,permissions,grantResults)
         if(requestCode==permissionRequestCode) {
             if(grantResults.isNotEmpty() && grantResults.all { it==PackageManager.PERMISSION_GRANTED }) startBleScanNow()
@@ -164,7 +164,17 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             Text("POCKET FLIPPER",color=Orange,fontSize=12.sp,fontWeight=FontWeight.Black,letterSpacing=2.sp)
             Text("مرکز ابزارهای سخت‌افزاری",color=Color.White,fontSize=24.sp,fontWeight=FontWeight.Bold)
             Text("امکانات گوشی + ماژول‌های USB و Bluetooth",color=Color.LightGray,fontSize=13.sp)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
+                Column(Modifier.padding(12.dp)){
+                    Text("درباره توسعه‌دهنده",color=Mint,fontWeight=FontWeight.Bold)
+                    Text("Kasra Yarahmadi",color=Color.White,fontSize=13.sp)
+                    Text("ترنج رایانه اسپادانا",color=Color.LightGray,fontSize=11.sp)
+                    Text("ایمیل: torangrayaneh@gmail.com",color=Color.LightGray,fontSize=11.sp)
+                    Text("تلفن: 09202209190",color=Color.LightGray,fontSize=11.sp)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
                 Column(Modifier.padding(14.dp)){Text("وضعیت ابزار",color=Mint,fontWeight=FontWeight.Bold);Text(status,color=Color.White,fontSize=12.sp,modifier=Modifier.padding(top=6.dp))}
             }
