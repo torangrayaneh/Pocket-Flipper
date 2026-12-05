@@ -26,6 +26,7 @@ import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -343,7 +344,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             }
             Spacer(Modifier.height(10.dp))
             Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
-                Column(Modifier.fillMaxWidth().padding(13.dp)){
+                Column(Modifier.fillMaxWidth().heightIn(max=420.dp).verticalScroll(rememberScrollState()).padding(13.dp)){
                     Text("اتصال و شناسایی",color=Mint,fontWeight=FontWeight.Bold)
                     Text(connectionStatus,color=Color.LightGray,fontSize=12.sp,modifier=Modifier.padding(top=4.dp))
                     Spacer(Modifier.height(8.dp))
@@ -363,7 +364,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                         if(gattConnected || gattDetails.isNotEmpty()) {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){ Text("سرویس‌ها و مشخصه‌های GATT",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp); if(gattConnected) TextButton(onClick=onBleDisconnect){Text("قطع اتصال",color=Orange)} }
                             gattDetails.take(35).forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}
-                            gattCharacteristics.forEach { ch ->
+                            gattCharacteristics.take(16).forEach { ch ->
                                 Card(Modifier.fillMaxWidth().padding(top=4.dp),colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(9.dp)) {
                                     Column(Modifier.padding(8.dp)) {
                                         Text(ch.uuid,color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold)
@@ -377,6 +378,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                                     }
                                 }
                             }
+                            if(gattCharacteristics.size>16) Text("نمایش ۱۶ مورد از ${gattCharacteristics.size} مشخصه؛ برای جلوگیری از کندی رابط کاربری فهرست محدود شده است.",color=Color.Gray,fontSize=10.sp,modifier=Modifier.padding(top=6.dp))
                         }
                     }
                 }
