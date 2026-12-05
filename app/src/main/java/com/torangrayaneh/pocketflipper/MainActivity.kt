@@ -35,12 +35,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private data class ToolInfo(val name:String,val description:String,val requirement:String,val available:Boolean?=null,val action:String="info")
 private data class BleDeviceInfo(val name:String,val address:String,val rssi:Int,val connectable:Boolean)
+private data class GattCharacteristicInfo(val serviceUuid:String,val uuid:String,val properties:Int,val value:String="")
 
 class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var nfcAdapter:NfcAdapter?=null
@@ -52,6 +54,9 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     private var activeScanner:android.bluetooth.le.BluetoothLeScanner?=null
     private var activeGatt:BluetoothGatt?=null
     private var gattDetails by mutableStateOf(listOf<String>())
+    private var gattCharacteristics by mutableStateOf(listOf<GattCharacteristicInfo>())
+    private var gattConnected by mutableStateOf(false)
+    private val gattConnectTimeout=Runnable { if(!gattConnected && activeGatt!=null) { runCatching { activeGatt?.disconnect(); activeGatt?.close() }; activeGatt=null; connectionStatus="مهلت اتصال GATT تمام شد؛ دستگاه پاسخ نداد یا اتصال را نپذیرفت." } }
     private var isBleScanning=false
     private var connectionStatus by mutableStateOf("USB-C/OTG و Bluetooth LE آماده بررسی هستند.")
     private val scanHandler=Handler(Looper.getMainLooper())
@@ -80,8 +85,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         refreshUsbDevices()
         setContent {
             PocketFlipperApp(
-                status, tools, connectionStatus, usbDevices, bleDevices, gattDetails,
-                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) },
+                status, tools, connectionStatus, usbDevices, bleDevices, gattDetails, gattCharacteristics, gattConnected,
+                { handleTool(it) }, { refreshUsbDevices() }, { beginBleScan() }, { connectBleDevice(it) }, { disconnectBle() }, { testGattCharacteristic(it) },
                 { startActivity(Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://docs.flipper.net/zero"))) }
             )
         }
@@ -144,6 +149,8 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     }
 
     private fun connectBleDevice(address:String) {
+        val selected=bleDevices.firstOrNull { it.address==address }
+        if(selected?.connectable==false) { connectionStatus="این دستگاه Beacon و غیرقابل‌اتصال است؛ اتصال GATT برای آن امکان‌پذیر نیست."; return }
         stopBleScan()
         if(Build.VERSION.SDK_INT>=31 && ActivityCompat.checkSelfPermission(this,Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this,arrayOf(Manifest.permission.BLUETOOTH_CONNECT),permissionRequestCode)
@@ -155,20 +162,29 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
             activeGatt?.close()
             activeGatt=null
             gattDetails=emptyList()
+            gattCharacteristics=emptyList()
+            gattConnected=false
             val adapter=BluetoothAdapter.getDefaultAdapter() ?: run { connectionStatus="Bluetooth در دسترس نیست."; return }
             val device=adapter.getRemoteDevice(address)
             connectionStatus="در حال اتصال GATT به $address ..."
+            scanHandler.removeCallbacks(gattConnectTimeout)
+            scanHandler.postDelayed(gattConnectTimeout,15_000)
             activeGatt=device.connectGatt(this,false,object:BluetoothGattCallback() {
                 override fun onConnectionStateChange(gatt:BluetoothGatt,statusCode:Int,newState:Int) {
                     runOnUiThread {
                         if(statusCode==BluetoothGatt.GATT_SUCCESS && newState==BluetoothProfile.STATE_CONNECTED) {
+                            scanHandler.removeCallbacks(gattConnectTimeout)
+                            gattConnected=true
                             connectionStatus="اتصال GATT برقرار شد؛ در حال کشف سرویس‌ها..."
                             if(Build.VERSION.SDK_INT>=31 && ActivityCompat.checkSelfPermission(this@MainActivity,Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) {
                                 connectionStatus="مجوز Bluetooth برای کشف سرویس‌ها لازم است."
-                            } else gatt.discoverServices()
+                            } else if(!gatt.discoverServices()) connectionStatus="اتصال برقرار شد، اما شروع کشف سرویس‌ها ناموفق بود."
                         } else if(newState==BluetoothProfile.STATE_DISCONNECTED) {
                             connectionStatus=if(statusCode==8) "مهلت اتصال تمام شد (GATT timeout). دستگاه ممکن است از محدوده خارج شده، اتصال را نپذیرد یا تبلیغات BLE آن قابل‌اتصال نباشد." else "اتصال قطع شد (کد وضعیت: $statusCode). دستگاه ممکن است اتصال را نپذیرد."
                             gattDetails=emptyList()
+                            gattCharacteristics=emptyList()
+                            gattConnected=false
+                            scanHandler.removeCallbacks(gattConnectTimeout)
                             if(activeGatt===gatt) { activeGatt?.close(); activeGatt=null }
                         } else if(statusCode!=BluetoothGatt.GATT_SUCCESS) {
                             connectionStatus="اتصال GATT ناموفق بود؛ کد خطا: $statusCode"
@@ -190,13 +206,23 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
                             }
                         }
                     } else listOf("کشف سرویس‌ها ناموفق بود؛ کد: $statusCode")
+                    val characteristics=if(statusCode==BluetoothGatt.GATT_SUCCESS) gatt.services.flatMap { service -> service.characteristics.map { ch -> GattCharacteristicInfo(service.uuid.toString(),ch.uuid.toString(),ch.properties) } } else emptyList()
                     runOnUiThread {
                         gattDetails=rows
+                        gattCharacteristics=characteristics
                         connectionStatus=if(statusCode==BluetoothGatt.GATT_SUCCESS) {
                             if(rows.isEmpty()) "متصل شد، اما سرویس GATT قابل‌نمایشی اعلام نشد."
                             else "اتصال برقرار است؛ ${gatt.services.size} سرویس کشف شد. فهرست مشخصه‌ها پایین صفحه است."
                         } else "اتصال برقرار شد اما کشف سرویس‌ها خطا داشت."
                     }
+                }
+                override fun onCharacteristicRead(gatt:BluetoothGatt,characteristic:android.bluetooth.BluetoothGattCharacteristic,status:Int) {
+                    val value=if(status==BluetoothGatt.GATT_SUCCESS) characteristic.value?.joinToString(" ") { "%02X".format(it) } ?: "(خالی)" else "خطای خواندن: $status"
+                    runOnUiThread { gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=value) else it }; connectionStatus="نتیجه خواندن ${characteristic.uuid}: $value" }
+                }
+                override fun onCharacteristicChanged(gatt:BluetoothGatt,characteristic:android.bluetooth.BluetoothGattCharacteristic) {
+                    val value=characteristic.value?.joinToString(" ") { "%02X".format(it) } ?: "(خالی)"
+                    runOnUiThread { gattCharacteristics=gattCharacteristics.map { if(it.uuid==characteristic.uuid.toString()) it.copy(value=value) else it }; connectionStatus="داده جدید از ${characteristic.uuid}: $value" }
                 }
             },BluetoothDevice.TRANSPORT_LE)
         } catch(_:SecurityException) {
@@ -206,10 +232,34 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         }
     }
 
+    private fun testGattCharacteristic(uuid:String) {
+        val gatt=activeGatt ?: run { connectionStatus="ابتدا به دستگاه BLE متصل شوید."; return }
+        if(Build.VERSION.SDK_INT>=31 && ActivityCompat.checkSelfPermission(this,Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) { connectionStatus="مجوز Bluetooth برای آزمایش مشخصه لازم است."; return }
+        try {
+            val characteristic=gatt.services.asSequence().flatMap { it.characteristics.asSequence() }.firstOrNull { it.uuid.toString()==uuid } ?: run { connectionStatus="مشخصه پیدا نشد؛ دوباره سرویس‌ها را اسکن کنید."; return }
+            val p=characteristic.properties
+            if(p and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) {
+                connectionStatus="در حال خواندن مشخصه $uuid ..."
+                if(!gatt.readCharacteristic(characteristic)) connectionStatus="درخواست خواندن توسط دستگاه پذیرفته نشد."
+            } else if(p and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0) {
+                val enabled=gatt.setCharacteristicNotification(characteristic,true)
+                val descriptor=characteristic.getDescriptor(java.util.UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"))
+                if(enabled && descriptor!=null) {
+                    descriptor.value=if(p and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0) android.bluetooth.BluetoothGattDescriptor.ENABLE_INDICATION_VALUE else android.bluetooth.BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    if(gatt.writeDescriptor(descriptor)) connectionStatus="دریافت اعلان برای $uuid فعال شد؛ منتظر داده دستگاه هستیم."
+                    else connectionStatus="فعال‌سازی اعلان توسط دستگاه پذیرفته نشد."
+                } else connectionStatus="این مشخصه اعلان دارد، اما descriptor استاندارد CCCD در دسترس نیست."
+            } else connectionStatus="این مشخصه عملیات خواندن یا اعلان ندارد؛ برای نوشتن باید مقدار و قالب مورد انتظار ماژول مشخص باشد."
+        } catch(_:SecurityException) { connectionStatus="مجوز Bluetooth داده نشده است." } catch(e:Exception) { connectionStatus="آزمایش مشخصه ناموفق بود: ${e.message}" }
+    }
+
     private fun disconnectBle() {
+        scanHandler.removeCallbacks(gattConnectTimeout)
         try { activeGatt?.disconnect(); activeGatt?.close() } catch(_:Exception) {}
         activeGatt=null
+        gattConnected=false
         gattDetails=emptyList()
+        gattCharacteristics=emptyList()
         connectionStatus="اتصال BLE بسته شد."
     }
 
@@ -222,7 +272,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         activeScanner=null
         if(isBleScanning) {
             isBleScanning=false
-            connectionStatus=if(bleDevices.isEmpty()) "اسکن پایان یافت؛ دستگاه BLE پیدا نشد." else "اسکن پایان یافت؛ ${bleDevices.size} دستگاه یکتا پیدا شد. اتصال GATT هنوز پیاده‌سازی نشده است."
+            if(activeGatt==null) connectionStatus=if(bleDevices.isEmpty()) "اسکن پایان یافت؛ دستگاه BLE پیدا نشد." else "اسکن پایان یافت؛ ${bleDevices.size} دستگاه یکتا پیدا شد."
         }
     }
 
@@ -252,7 +302,7 @@ private val Mint=Color(0xFFB8F36B)
 private val Orange=Color(0xFFFF8A24)
 
 @Composable
-private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onDocs:()->Unit){
+private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onDocs:()->Unit){
     var category by remember { mutableStateOf("همه") }
     var showAbout by remember { mutableStateOf(false) }
     val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
@@ -293,7 +343,21 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                         bleDevices.take(10).forEach{d->Card(Modifier.fillMaxWidth().then(if(d.connectable) Modifier.clickable{onBleConnect(d.address)} else Modifier),colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(10.dp)){Column(Modifier.padding(9.dp)){Text(d.name+" • "+d.rssi+" dBm",color=if(d.connectable) Mint else Orange,fontSize=12.sp,fontWeight=FontWeight.Bold);Text(d.address+"  — "+if(d.connectable) "قابل‌اتصال؛ لمس برای اتصال GATT" else "Beacon / غیرقابل‌اتصال",color=Color.LightGray,fontSize=10.sp)}}}
                         if(bleDevices.none{it.connectable}) Text("در این اسکن دستگاه قابل‌اتصال پیدا نشد؛ موارد بالا فقط Beacon هستند یا اتصال را اعلام نمی‌کنند.",color=Orange,fontSize=11.sp)
                         if(bleDevices.size>10) Text("و "+(bleDevices.size-10)+" دستگاه دیگر",color=Color.Gray,fontSize=10.sp)
-                        if(gattDetails.isNotEmpty()){Text("سرویس‌ها و مشخصه‌های دستگاه متصل",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp,modifier=Modifier.padding(top=8.dp));gattDetails.take(35).forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}}
+                        if(gattConnected || gattDetails.isNotEmpty()) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){ Text("سرویس‌ها و مشخصه‌های GATT",color=Orange,fontWeight=FontWeight.Bold,fontSize=12.sp); if(gattConnected) TextButton(onClick=onBleDisconnect){Text("قطع اتصال",color=Orange)} }
+                            gattDetails.take(35).forEach{Text(it,color=Color.LightGray,fontSize=10.sp)}
+                            gattCharacteristics.forEach { ch ->
+                                Card(Modifier.fillMaxWidth().padding(top=4.dp),colors=CardDefaults.cardColors(containerColor=Ink),shape=RoundedCornerShape(9.dp)) {
+                                    Column(Modifier.padding(8.dp)) {
+                                        Text(ch.uuid,color=Mint,fontSize=10.sp,fontWeight=FontWeight.Bold)
+                                        Text("سرویس: ${ch.serviceUuid}",color=Color.LightGray,fontSize=9.sp)
+                                        Text("ویژگی‌ها: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0)add("Notify"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0)add("Indicate") }.joinToString("، ").ifEmpty { "بدون عملیات عمومی" },color=Color.LightGray,fontSize=9.sp)
+                                        if(ch.value.isNotBlank()) Text("مقدار: ${ch.value}",color=Color.White,fontSize=10.sp)
+                                        Button(onClick={onGattTest(ch.uuid)},modifier=Modifier.fillMaxWidth().heightIn(min=40.dp)) { Text(if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) "خواندن / آزمایش" else "آزمایش اعلان یا قابلیت",fontSize=10.sp) }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
