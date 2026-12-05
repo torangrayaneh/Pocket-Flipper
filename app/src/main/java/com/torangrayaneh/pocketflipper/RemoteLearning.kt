@@ -51,9 +51,10 @@ fun RemoteLearningScreen(
     val prefs = remember { context.getSharedPreferences("remote_profiles", Context.MODE_PRIVATE) }
     var selectedType by remember { mutableStateOf("کرکره فروشگاه") }
     var frequency by remember { mutableStateOf("433.92 MHz") }
-    var remoteName by remember { mutableStateOf("") }
-    var brandModel by remember { mutableStateOf("") }
+    var remoteName by remember { mutableStateOf("سداد صنعت SV02") }
+    var brandModel by remember { mutableStateOf("Sadad Sanat SV02") }
     var step by remember { mutableStateOf(0) }
+    val selectedButton = "دکمه بالا سمت چپ (کانال ۱)"
     var signalStarted by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("برای شروع، نوع سامانه را انتخاب کنید.") }
     var savedCount by remember { mutableStateOf(runCatching { JSONArray(prefs.getString("profiles", "[]") ?: "[]").length() }.getOrDefault(0)) }
@@ -70,6 +71,7 @@ fun RemoteLearningScreen(
     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = RemotePanel), shape = RoundedCornerShape(18.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) {
             Text("دستیار راه‌اندازی و ثبت ریموت", color = RemoteMint, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+            Text("پروفایل آماده: سداد صنعت SV02 • $selectedButton", color = RemoteOrange, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             Text("مراحل را به ترتیب انجام دهید. این بخش برای ثبت ریموت مجاز در گیرنده و بررسی سازگاری سخت‌افزار است؛ کپی کدهای امنیتی یا Rolling Code انجام نمی‌شود.", color = Color.LightGray, fontSize = 11.sp, lineHeight = 17.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 steps.forEachIndexed { index, title ->
@@ -122,6 +124,7 @@ fun RemoteLearningScreen(
                 }
                 2 -> {
                     Text("۳. بررسی سیگنال و فرکانس", color = RemoteMint, fontWeight = FontWeight.Bold)
+                    Text("ریموت SV02 — فقط دکمه بالا سمت چپ را یک‌بار فشار دهید. مولتی‌فرکانس بودن تا زمان مشاهده سیگنال روی باند مشخص، تأییدشده محسوب نمی‌شود.", color = RemoteOrange, fontSize = 11.sp, lineHeight = 17.sp)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         listOf("315 MHz", "433.92 MHz", "868.3 MHz").forEach { f ->
                             FilterChip(selected = frequency == f, onClick = { frequency = f }, label = { Text(f, fontSize = 9.sp) }, modifier = Modifier.weight(1f))
@@ -147,11 +150,11 @@ fun RemoteLearningScreen(
                 }
                 else -> {
                     Text("۵. ذخیره و آزمایش", color = RemoteMint, fontWeight = FontWeight.Bold)
-                    Text("نام: $remoteName\\nنوع: $selectedType\\nمدل گیرنده: ${brandModel.ifBlank { "ثبت نشده" }}\\nفرکانس انتخابی: $frequency", color = Color.White, fontSize = 12.sp, lineHeight = 19.sp)
+                    Text("نام: $remoteName\\nریموت: Sadad Sanat SV02\\nدکمه: $selectedButton\\nنوع: $selectedType\\nمدل گیرنده: ${brandModel.ifBlank { "ثبت نشده" }}\\nفرکانس انتخابی: $frequency", color = Color.White, fontSize = 12.sp, lineHeight = 19.sp)
                     Text("اکنون عملکرد ریموت جدید را از فاصله امن آزمایش کنید. مسیر حرکت درب را خالی نگه دارید و عملکرد توقف و حسگر مانع را بررسی کنید.", color = Color.LightGray, fontSize = 11.sp, lineHeight = 17.sp)
                     Button(onClick = {
                         val array = runCatching { JSONArray(prefs.getString("profiles", "[]") ?: "[]") }.getOrDefault(JSONArray())
-                        array.put(JSONObject().put("name", remoteName.trim()).put("type", selectedType).put("model", brandModel.trim()).put("frequency", frequency).put("createdAt", System.currentTimeMillis()))
+                        array.put(JSONObject().put("name", remoteName.trim()).put("type", selectedType).put("model", brandModel.trim()).put("frequency", frequency).put("remote", "Sadad Sanat SV02").put("button", selectedButton).put("createdAt", System.currentTimeMillis()))
                         prefs.edit().putString("profiles", array.toString()).apply()
                         savedCount = array.length()
                         message = "پروفایل در همین گوشی ذخیره شد. ثبت ریموت در گیرنده باید جداگانه با روش سازنده تأیید شده باشد."
