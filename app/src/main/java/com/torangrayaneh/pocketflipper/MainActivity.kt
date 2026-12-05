@@ -73,15 +73,16 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         val usb=packageManager.hasSystemFeature("android.hardware.usb.host")
         tools=listOf(
             ToolInfo("NFC 13.56 MHz","خواندن شناسه و فناوری تگ‌های سازگار؛ فقط داده‌های قابل‌خواندن نمایش داده می‌شود.","گوشی دارای NFC و روشن بودن آن",nfcAdapter!=null,"nfc"),
-            ToolInfo("Bluetooth LE","جست‌وجوی تجهیزات BLE و آماده‌سازی اتصال بی‌سیم.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
+            ToolInfo("Bluetooth LE","جست‌وجوی تجهیزات BLE، اتصال GATT، خواندن و نوشتن مشخصه‌های مجاز.","Bluetooth LE داخلی گوشی",ble,"bluetooth"),
+            ToolInfo("پل سخت‌افزاری ESP32","اتصال به firmware پروژه از طریق BLE UART و اجرای فرمان‌های تشخیصی PING، INFO و HELP.","ESP32 با firmware مسیر hardware/esp32-platformio",false,"esp32"),
             ToolInfo("Infrared (IR)","بررسی فرستنده IR داخلی برای کنترل لوازم شخصی با پروتکل سازگار.","گوشی دارای IR blaster یا فرستنده USB جانبی",ir?.hasIrEmitter()==true,"ir"),
-            ToolInfo("Sub-GHz","تحلیل آزمایشگاهی سیگنال‌های مجاز؛ ارسال تابع قوانین باند و توان منطقه است.","ماژول CC1101 با رابط USB/BLE و firmware سازگار",false),
-            ToolInfo("RFID 125 kHz","خواندن تگ‌های آزمایشی متعلق به شما؛ NFC گوشی این فرکانس را پشتیبانی نمی‌کند.","ماژول RFID 125 kHz مانند RDM6300 یا برد سازگار",false),
-            ToolInfo("iButton / 1-Wire","بررسی باس 1-Wire و کلیدهای آزمایشی خودتان.","مبدل 1-Wire به USB-UART یا برد میکروکنترلری",false),
-            ToolInfo("GPIO / UART","عیب‌یابی بردها و مشاهده داده سریال؛ اتصال مستقیم GPIO گوشی ممکن نیست.","USB-OTG + USB-UART؛ برد رابط محافظت‌شده 3.3V برای GPIO",usb,"usb"),
-            ToolInfo("I2C / SPI","توسعه و عیب‌یابی باس‌های الکترونیکی با رابط جانبی.","برد واسط USB/BLE با firmware و پروتکل مشخص",false),
-            ToolInfo("اتصال به Flipper Zero واقعی","اتصال بی‌سیم یا USB برای مدیریت قابلیت‌های پشتیبانی‌شده؛ نیازمند پیاده‌سازی پروتکل دستگاه.","خود دستگاه Flipper Zero و کابل USB یا Bluetooth فعال",false),
-            ToolInfo("آرشیو و گزارش آزمایش","ذخیره‌سازی محلی یادداشت‌ها و نتایج آزمایش در نسخه بعدی.","حافظه داخلی گوشی",true)
+            ToolInfo("Sub-GHz","صفحه راه‌اندازی ماژول رادیویی و بررسی وضعیت اتصال؛ فقط تحلیل تجهیزات و سیگنال‌های مجاز.","ماژول CC1101 متصل به ESP32 و firmware اختصاصی",false,"subghz"),
+            ToolInfo("RFID 125 kHz","راهنمای اتصال خوانشگر فرکانس پایین و وضعیت پشتیبانی سخت‌افزار.","ماژول خوانش RFID 125 kHz مانند RDM6300 متصل به ESP32",false,"rfid"),
+            ToolInfo("iButton / 1-Wire","راهنمای عیب‌یابی باس 1-Wire و تجهیزات آزمایشگاهی متعلق به شما.","مبدل 1-Wire یا رابط مناسب متصل به ESP32",false,"ibutton"),
+            ToolInfo("GPIO / UART","بررسی دستگاه USB و راهنمای ارتباط سریال؛ اتصال مستقیم پایه‌های گوشی به GPIO ممنوع است.","USB-OTG + مبدل USB-UART یا برد رابط محافظت‌شده 3.3V",usb,"usb"),
+            ToolInfo("I2C / SPI","راهنمای عیب‌یابی باس‌های I2C و SPI از طریق برد واسط.","برد واسط USB/BLE و firmware سازگار",false,"bus"),
+            ToolInfo("اتصال به Flipper Zero واقعی","جست‌وجوی دستگاه و نمایش راهنمای اتصال؛ فرمان‌های اختصاصی فقط با پروتکل سازگار فعال می‌شوند.","دستگاه Flipper Zero واقعی با BLE یا USB فعال",false,"flipper"),
+            ToolInfo("آرشیو و گزارش آزمایش","نمایش وضعیت قابلیت‌ها و راهنمای ثبت نتایج تست در حافظه گوشی.","حافظه داخلی گوشی",true,"archive")
         )
         refreshUsbDevices()
         setContent {
@@ -97,9 +98,13 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         when(item.action) {
             "nfc" -> startNfc()
             "bluetooth" -> beginBleScan()
-            "ir" -> { val m=getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager; status=if(m?.hasIrEmitter()==true) "فرستنده IR داخلی شناسایی شد؛ برای ارسال فرمان باید بانک کد و کنترل‌گر IR پیاده‌سازی شود." else "این گوشی فرستنده IR داخلی ندارد؛ از فرستنده IR USB-C/BLE سازگار استفاده کنید." }
-            "usb" -> { refreshUsbDevices(); status="فهرست دستگاه‌های USB به‌روزرسانی شد. برای تبادل داده، درایور و پروتکل ماژول نیز لازم است." }
-            else -> status="${item.name}\nنیازمندی: ${item.requirement}\nاین بخش پس از اتصال سخت‌افزار و پیاده‌سازی درایور فعال می‌شود."
+            "ir" -> { val m=getSystemService(Context.CONSUMER_IR_SERVICE) as? ConsumerIrManager; status=if(m?.hasIrEmitter()==true) "فرستنده IR داخلی شناسایی شد؛ برای ارسال فرمان به بانک کد و کنترل‌گر سازگار نیاز است." else "این گوشی فرستنده IR داخلی ندارد؛ از فرستنده IR USB-C/BLE سازگار استفاده کنید." }
+            "usb" -> { refreshUsbDevices(); status="فهرست USB به‌روزرسانی شد: ${usbDevices.size} دستگاه. ارتباط سریال نیازمند مجوز USB و درایور مناسب است." }
+            "esp32" -> { status="در حال جست‌وجوی پل ESP32؛ پس از اتصال BLE، سرویس UART بررسی می‌شود."; beginBleScan() }
+            "subghz","rfid","ibutton","bus" -> status="${item.name}: راهنمای ابزار باز شد. سخت‌افزار لازم: ${item.requirement}. درایور اختصاصی این ماژول هنوز در این نسخه موجود نیست."
+            "flipper" -> { status="برای اتصال Flipper Zero دستگاه را روشن و BLE را فعال کنید؛ جست‌وجوی دستگاه‌ها آغاز شد."; beginBleScan() }
+            "archive" -> status="آرشیو آزمایش‌ها: نتایج زنده NFC و BLE در همین صفحه نمایش داده می‌شوند؛ خروجی فایل گزارش هنوز آماده نیست."
+            else -> status="${item.name}\nنیازمندی: ${item.requirement}\nوضعیت: ${if(item.available==true) "قابل بررسی روی گوشی" else "نیازمند سخت‌افزار جانبی"}."
         }
     }
 
@@ -321,6 +326,8 @@ private val Orange=Color(0xFFFF8A24)
 private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onDocs:()->Unit){
     var category by remember { mutableStateOf("همه") }
     var showAbout by remember { mutableStateOf(false) }
+    var selectedTool by remember { mutableStateOf<ToolInfo?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     var writeTarget by remember { mutableStateOf<String?>(null) }
     var writeHex by remember { mutableStateOf("") }
     val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
@@ -331,7 +338,7 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
         item.name.contains("GPIO") || item.name.contains("I2C") -> "توسعه و عیب‌یابی"
         else -> "دستگاه Flipper"
     }
-    val visible=if(category=="همه") tools else tools.filter { group(it)==category }
+    val visible=tools.filter { (category=="همه" || group(it)==category) && (searchQuery.isBlank() || it.name.contains(searchQuery,true) || it.description.contains(searchQuery,true) || it.requirement.contains(searchQuery,true)) }
     MaterialTheme(colorScheme=darkColorScheme(primary=Mint,secondary=Orange,background=Ink,surface=Panel)){
         Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal=16.dp,vertical=10.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -388,12 +395,14 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
             Text(status,color=Color.LightGray,fontSize=12.sp,modifier=Modifier.padding(top=3.dp))
             Spacer(Modifier.height(9.dp))
             Text("دسته‌بندی قابلیت‌ها",color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp)
+            OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.fillMaxWidth().padding(top=6.dp),singleLine=true,label={Text("جست‌وجوی قابلیت")},placeholder={Text("مثلاً NFC، ESP32، RFID")})
+            Text("${visible.size} قابلیت",color=Color.Gray,fontSize=10.sp,modifier=Modifier.padding(top=3.dp))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 categories.forEach{cat->FilterChip(selected=category==cat,onClick={category=cat},label={Text(cat,fontSize=11.sp)})}
             }
             LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(vertical=7.dp)){
                 items(visible,key={it.name}){item->
-                    Card(Modifier.fillMaxWidth().clickable{onSelect(item)},colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
+                    Card(Modifier.fillMaxWidth().clickable{selectedTool=item},colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
                         Column(Modifier.padding(13.dp)){
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                                 Text(item.name,color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
@@ -401,12 +410,36 @@ private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus
                             }
                             Text(item.description,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
                             Text("نیازمندی: "+item.requirement,color=Color(0xFFB9C7C2),fontSize=10.sp,modifier=Modifier.padding(top=5.dp))
+                            Text("برای مشاهده راهنما و اقدام، لمس کنید  ›",color=Orange,fontSize=10.sp,modifier=Modifier.padding(top=7.dp))
                         }
                     }
                 }
             }
             TextButton(onClick=onDocs,modifier=Modifier.fillMaxWidth()){Text("مستندات رسمی Flipper Zero",color=Mint)}
         }
+    }
+    if(selectedTool!=null) {
+        val item=selectedTool!!
+        AlertDialog(onDismissRequest={selectedTool=null},title={Text(item.name,color=Mint,fontWeight=FontWeight.Bold)},text={Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())) {
+            Text(item.description,color=Color.White,fontSize=13.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("وضعیت پشتیبانی",color=Orange,fontWeight=FontWeight.Bold)
+            Text(if(item.available==true) "قابلیت پایه روی گوشی شناسایی شده است؛ عملکرد کامل به شرایط سخت‌افزار و مجوزها بستگی دارد." else "برای اجرای واقعی به سخت‌افزار یا درایور جانبی نیاز است.",color=Color.LightGray,fontSize=12.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("سخت‌افزار موردنیاز",color=Orange,fontWeight=FontWeight.Bold)
+            Text(item.requirement,color=Color.LightGray,fontSize=12.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("محدودیت نسخه",color=Orange,fontWeight=FontWeight.Bold)
+            Text(when(item.action) {
+                "nfc" -> "خواندن شناسه و فناوری تگ‌های سازگار انجام می‌شود؛ داده‌های امن یا محافظت‌شده پشتیبانی نمی‌شوند."
+                "bluetooth","esp32" -> "اسکن BLE/GATT، خواندن مشخصه‌های مجاز و نوشتن داده هگز در دسترس است. firmware پل ESP32 در مسیر hardware/esp32-platformio قرار دارد."
+                "ir" -> "این صفحه وجود فرستنده IR را بررسی می‌کند؛ ارسال فرمان بدون کد و پروتکل معتبر فعال نیست."
+                "usb" -> "این نسخه دستگاه‌های USB را شناسایی می‌کند؛ ارتباط سریال نیازمند مجوز USB و درایور متناسب با تراشه است."
+                "archive" -> "نتایج زنده NFC و BLE در صفحه نمایش داده می‌شوند؛ خروجی HTML/CSV هنوز آماده نیست."
+                "flipper" -> "اسکن BLE و اتصال GATT عمومی در دسترس است؛ کنترل کامل Flipper Zero به پروتکل اختصاصی و آزمون با دستگاه واقعی نیاز دارد."
+                else -> "صفحه راهنما فعال است؛ درایور اختصاصی این ماژول در این نسخه موجود نیست."
+            },color=Color.LightGray,fontSize=12.sp)
+        }},confirmButton={TextButton(onClick={onSelect(item);selectedTool=null}){Text("اجرای / بررسی",color=Mint)}},dismissButton={TextButton(onClick={selectedTool=null}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
     }
     if(writeTarget!=null) AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column { Text("UUID: ${writeTarget}",color=Color.LightGray,fontSize=11.sp); OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز (مثلاً 01 A0 FF)")},singleLine=true) }},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
     if(showAbout) AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
