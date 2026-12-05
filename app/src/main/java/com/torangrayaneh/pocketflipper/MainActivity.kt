@@ -477,275 +477,234 @@ private val Panel=Color(0xFF182321)
 private val Mint=Color(0xFFB8F36B)
 private val Orange=Color(0xFFFF8A24)
 
+
 @Composable
 private fun PocketFlipperApp(status:String,tools:List<ToolInfo>,connectionStatus:String,usbDevices:List<String>,bleDevices:List<BleDeviceInfo>,wifiNetworks:List<WifiNetworkInfo>,gattDetails:List<String>,gattCharacteristics:List<GattCharacteristicInfo>,gattConnected:Boolean,pairedBluetoothDevices:List<String>,selectedAudioDevice:String?,audioRouteDescription:String,mediaVolume:Int,maxMediaVolume:Int,mediaMuted:Boolean,selectedBleDeviceName:String?,hasBluetoothAudioOutput:Boolean,onSelect:(ToolInfo)->Unit,onUsbScan:()->Unit,onBleScan:()->Unit,onWifiScan:()->Unit,onBleConnect:(String)->Unit,onBleDisconnect:()->Unit,onGattTest:(String)->Unit,onGattWrite:(String,String)->Unit,onRefreshPaired:()->Unit,onSelectPaired:(String)->Unit,onBluetoothSettings:()->Unit,onVolumeChange:(Int)->Unit,onMute:()->Unit,onMediaKey:(Int)->Unit,onRefreshMedia:()->Unit,onDocs:()->Unit){
-    var page by remember { mutableStateOf("نتایج") }
-    var category by remember { mutableStateOf("همه") }
-    var showAbout by remember { mutableStateOf(false) }
     var selectedTool by remember { mutableStateOf<ToolInfo?>(null) }
-    var searchQuery by remember { mutableStateOf("") }
+    var selectedWifi by remember { mutableStateOf<WifiNetworkInfo?>(null) }
+    var selectedBle by remember { mutableStateOf<BleDeviceInfo?>(null) }
+    var showAbout by remember { mutableStateOf(false) }
     var writeTarget by remember { mutableStateOf<String?>(null) }
     var writeHex by remember { mutableStateOf("") }
-    var doorGuide by remember { mutableStateOf("یک عملیات را انتخاب کنید تا راهنمای مرحله‌به‌مرحله نمایش داده شود.")}
-    val categories=listOf("همه","امکانات گوشی","ارتباطات","ماژول‌های جانبی","توسعه و عیب‌یابی","دستگاه Flipper")
-    fun group(item:ToolInfo):String = when {
-        item.name.contains("NFC") || item.name.contains("IR") -> "امکانات گوشی"
-        item.name.contains("Bluetooth") || item.name.contains("USB") || item.name.contains("ESP32") -> "ارتباطات"
-        item.name.contains("Sub-GHz") || item.name.contains("RFID") || item.name.contains("iButton") -> "ماژول‌های جانبی"
-        item.name.contains("GPIO") || item.name.contains("I2C") -> "توسعه و عیب‌یابی"
-        else -> "دستگاه Flipper"
-    }
-    val visible=tools.filter { (category=="همه" || group(it)==category) && (searchQuery.isBlank() || it.name.contains(searchQuery,true) || it.description.contains(searchQuery,true) || it.requirement.contains(searchQuery,true)) }
-    fun goBack(){ when { selectedTool!=null -> selectedTool=null; page=="ابزارها" -> page="نتایج"; category!="همه" -> category="همه"; searchQuery.isNotBlank() -> searchQuery=""; else -> page="نتایج" } }
-    BackHandler(enabled=selectedTool!=null || page!="نتایج" || category!="همه" || searchQuery.isNotBlank()){goBack()}
+    var doorGuide by remember { mutableStateOf("یک عملیات را انتخاب کنید تا راهنمای مرحله‌به‌مرحله نمایش داده شود.") }
+    fun back(){ if(selectedWifi!=null) selectedWifi=null else if(selectedBle!=null) selectedBle=null else selectedTool=null }
+    BackHandler(enabled=selectedTool!=null || selectedWifi!=null || selectedBle!=null){back()}
     MaterialTheme(colorScheme=darkColorScheme(primary=Mint,secondary=Orange,background=Ink,surface=Panel)){
-        Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(horizontal=14.dp,vertical=7.dp)
-            .pointerInput(selectedTool,page,category,searchQuery){
-                var distance=0f
-                detectHorizontalDragGestures(onHorizontalDrag={_,amount->distance+=amount},onDragEnd={if(distance>90f)goBack();distance=0f},onDragCancel={distance=0f})
-            }){
+        Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding()
+            .pointerInput(selectedTool,selectedWifi,selectedBle){var dx=0f;detectHorizontalDragGestures(onHorizontalDrag={_,v->dx+=v},onDragEnd={if(dx>85f)back();dx=0f},onDragCancel={dx=0f})}
+            .padding(horizontal=14.dp,vertical=8.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                Column {
+                Column{
                     Text("POCKET FLIPPER",color=Orange,fontSize=12.sp,fontWeight=FontWeight.Black,letterSpacing=2.sp)
-                    Text(if(selectedTool!=null) selectedTool!!.name else if(page=="نتایج") "مرکز نتایج و اتصال" else "مرکز ابزارهای سخت‌افزاری",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    Text(if(selectedWifi!=null)"جزئیات شبکه Wi-Fi" else if(selectedBle!=null)"جزئیات دستگاه Bluetooth" else selectedTool?.name ?: "مرکز کنترل",color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    if(selectedTool!=null || page!="نتایج") TextButton(onClick={goBack()}){Text("بازگشت",color=Orange)}
+                    if(selectedTool!=null) TextButton(onClick={back()}){Text("بازگشت",color=Orange)}
                     TextButton(onClick={showAbout=true}){Text("درباره",color=Mint)}
                 }
             }
+            Spacer(Modifier.height(10.dp))
             if(selectedTool==null){
-                Spacer(Modifier.height(7.dp))
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    Button(onClick=onWifiScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("رادار Wi-Fi")}
-                    OutlinedButton(onClick=onBleScan,modifier=Modifier.weight(1f).heightIn(min=48.dp),shape=RoundedCornerShape(24.dp)){Text("رادار Bluetooth")}
-                }
-                Card(Modifier.fillMaxWidth().padding(top=7.dp),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
-                    Row(Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                        Text(connectionStatus,color=Color.LightGray,fontSize=11.sp,maxLines=2,modifier=Modifier.weight(1f))
-                        if(gattConnected) TextButton(onClick=onBleDisconnect){Text("قطع",color=Orange)}
+                Text("یک بخش را انتخاب کنید",color=Color.LightGray,fontSize=12.sp)
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(9.dp),contentPadding=PaddingValues(bottom=12.dp)){
+                    items(tools,key={it.action}){
+                        val item=it
+                        val subtitle=when(item.action){
+                            "wifi"->"رادار شبکه، جزئیات و بررسی وضعیت اتصال"
+                            "bluetooth"->"رادار BLE، دستگاه‌ها، اتصال و عملیات"
+                            "door"->"ریموت درب و کرکره، کنترلر و عیب‌یابی"
+                            "esp32"->"اتصال BLE و USB به برد و فرمان‌های آن"
+                            "nfc"->"خواندن اطلاعات قابل‌دسترسی تگ‌های NFC"
+                            "ir"->"کنترل مادون قرمز با فرستنده سازگار"
+                            "subghz"->"ابزار رادیویی با ماژول جانبی سازگار"
+                            "rfid"->"بررسی RFID با ماژول خوانشگر"
+                            "usb"->"USB، OTG و ارتباط سریال"
+                            else->item.description
+                        }
+                        Card(Modifier.fillMaxWidth().clickable{
+                            selectedTool=item;selectedWifi=null;selectedBle=null
+                            when(item.action){
+                                "wifi"->onWifiScan()
+                                "bluetooth","esp32","flipper"->onBleScan()
+                                "usb"->onUsbScan()
+                                else->onSelect(item)
+                            }
+                        },colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
+                            Row(Modifier.fillMaxWidth().padding(15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                Box(Modifier.size(48.dp).background(Color(0xFF173642),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
+                                    Text(when(item.action){"wifi"->"◉";"bluetooth"->"ᛒ";"door"->"⌁";"esp32"->"▦";"nfc"->"▤";"ir"->"⌁";else->"◈"},color=Mint,fontSize=25.sp,fontWeight=FontWeight.Bold)
+                                }
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                                    Text(item.name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp)
+                                    Text(subtitle,color=Color.LightGray,fontSize=11.sp)
+                                    Text(if(item.available==true)"قابلیت داخلی / آماده بررسی" else "نیازمند ماژول یا سخت‌افزار جانبی",color=Orange,fontSize=10.sp)
+                                }
+                                Text("›",color=Mint,fontSize=27.sp)
+                            }
+                        }
                     }
+                    item{StatusCard(connectionStatus)}
                 }
-            }
-            Spacer(Modifier.height(8.dp))
-            if(selectedTool!=null){
+            }else{
                 val item=selectedTool!!
-                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom=8.dp)){
-                    if(item.action=="door") {
-                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().padding(bottom=10.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-                                Text("مرکز تخصصی ریموت کرکره‌ای",color=Mint,fontWeight=FontWeight.Bold,fontSize=17.sp)
-                                Text("این بخش برای ریموت و گیرنده‌ای است که مالک آن هستید یا مجوز کار روی آن را دارید. گوشی به‌تنهایی فرستنده Sub-GHz نیست.",color=Color.LightGray,fontSize=12.sp)
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick={doorGuide="۱) فرکانس درج‌شده روی ریموت یا دفترچه گیرنده را بررسی کنید؛ معمولاً مقدار روی برچسب یا مشخصات سازنده آمده است. ۲) مدل و نوع مدولاسیون را از دفترچه گیرنده تطبیق دهید. تشخیص قطعی فرکانس از روی ظاهر ریموت ممکن نیست."},modifier=Modifier.weight(1f)) { Text("مشخصات ریموت") }
-                                    OutlinedButton(onClick={doorGuide="۱) برق و ایمنی درب را طبق دفترچه سازنده بررسی کنید. ۲) دکمه Learn/Pair روی گیرنده را طبق دستور سازنده فعال کنید. ۳) دکمه ریموت اصلی مجاز را فشار دهید. ۴) عملکرد توقف اضطراری و حسگر مانع را آزمایش کنید."},modifier=Modifier.weight(1f)) { Text("ثبت ریموت اصلی") }
-                                }
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick={doorGuide="برای کنترل با گوشی از کنترلر هوشمند دارای رله خشک و ورودی سازگار با برد درب استفاده کنید. اتصال باید توسط فرد آشنا با برق و طبق نقشه سازنده انجام شود؛ خروجی رله نباید مستقیماً به موتور وصل شود."},modifier=Modifier.weight(1f)) { Text("کنترلر هوشمند") }
-                                    OutlinedButton(onClick={doorGuide="باتری ریموت، خوردگی کنتاکت‌ها، برد ریموت، آنتن گیرنده، تغذیه برد و ورودی شستی دیواری را بررسی کنید. ابتدا با ریموت اصلی از فاصله نزدیک تست کنید."},modifier=Modifier.weight(1f)) { Text("عیب‌یابی") }
-                                }
-                                Text("راهنمای عملیات انتخاب‌شده",color=Orange,fontWeight=FontWeight.Bold,fontSize=13.sp)
-                                Text(doorGuide,color=Color.White,fontSize=12.sp)
-                                Text("ماژول‌های لازم برای کنترل از گوشی: گیرنده/کنترلر رله سازگار با برد کرکره؛ برای ارتباط رادیویی اختصاصی، فرستنده و گیرنده مجاز با فرکانس و پروتکل سازگار.",color=Color.LightGray,fontSize=11.sp)
-                                Text("محدودیت امنیتی: کپی‌برداری یا بازپخش کدهای بازکننده و دورزدن Rolling Code پشتیبانی نمی‌شود. ریموت‌های Rolling Code باید از مسیر رسمی Pair شوند.",color=Orange,fontSize=11.sp,fontWeight=FontWeight.SemiBold)
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    when(item.action){
+                        "wifi"->{
+                            RadarPanel("رادار Wi-Fi • اسکن زنده",wifiNetworks.size,wifiNetworks.map{it.rssi},"برای شناسایی شبکه‌های اطراف، اسکن را اجرا کنید.")
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Button(onClick=onWifiScan,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("شروع اسکن")}
+                                OutlinedButton(onClick={selectedWifi=null},modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("پاک‌کردن انتخاب")}
                             }
-                        }
-                    }
-                    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(18.dp)){
-                        Column(Modifier.fillMaxWidth().padding(16.dp)){
-                            Text(item.description,color=Color.White,fontSize=14.sp)
-                            Spacer(Modifier.height(12.dp))
-                            Text("وضعیت پشتیبانی",color=Orange,fontWeight=FontWeight.Bold)
-                            Text(if(item.available==true) "قابلیت پایه روی گوشی شناسایی شده است؛ عملکرد کامل به شرایط سخت‌افزار و مجوزها بستگی دارد." else "برای اجرای واقعی به سخت‌افزار یا درایور جانبی نیاز است.",color=Color.LightGray,fontSize=13.sp)
-                            Spacer(Modifier.height(10.dp))
-                            Text("سخت‌افزار موردنیاز",color=Orange,fontWeight=FontWeight.Bold)
-                            Text(item.requirement,color=Color.LightGray,fontSize=13.sp)
-                            Spacer(Modifier.height(16.dp))
-                            Button(onClick={onSelect(item)},modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){Text("اجرای / بررسی")}
-                        }
-                    }
-                }
-            } else if(page=="نتایج"){
-                Text("نتایج شناسایی",color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(vertical=4.dp))
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=10.dp)){
-                    item { RadarPanel(title="رادار Bluetooth LE",count=bleDevices.size,levels=bleDevices.map { it.rssi },emptyText="برای یافتن تجهیزات، اسکن Bluetooth را اجرا کنید.") }
-                    item { RadarPanel(title="رادار Wi-Fi",count=wifiNetworks.size,levels=wifiNetworks.map { it.rssi },emptyText="برای یافتن شبکه‌های اطراف، رادار Wi-Fi را اجرا کنید.") }
-                    if(wifiNetworks.isNotEmpty()) {
-                        item { Text("شبکه‌های Wi-Fi شناسایی‌شده",color=Orange,fontWeight=FontWeight.Bold) }
-                        items(wifiNetworks,key={it.bssid}) { net ->
-                            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)) {
-                                Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(3.dp)) {
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) { Text(net.ssid,color=Mint,fontWeight=FontWeight.Bold); Text("${net.rssi} dBm",color=Color.White) }
-                                    Text("${net.frequency} MHz • ${net.security}",color=Color.LightGray,fontSize=11.sp)
-                                    Text(net.bssid,color=Color.Gray,fontSize=10.sp)
-                                }
-                            }
-                        }
-                    }
-                    if(usbDevices.isNotEmpty()){
-                        item { Text("دستگاه‌های USB",color=Orange,fontWeight=FontWeight.Bold) }
-                        items(usbDevices){device->Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){Text(device,color=Color.White,modifier=Modifier.fillMaxWidth().padding(14.dp),fontSize=13.sp)}}
-                    }
-                    item {
-                        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(13.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                                    Text("پنل کنترل اسپیکر انتخاب‌شده",color=Mint,fontWeight=FontWeight.Bold,fontSize=15.sp)
-                                    TextButton(onClick=onRefreshMedia){Text("به‌روزرسانی",color=Orange)}
-                                }
-                                Text(audioRouteDescription,color=Color.LightGray,fontSize=12.sp)
-                                if(selectedAudioDevice!=null) Text("دستگاه انتخاب‌شده: $selectedAudioDevice",color=Mint,fontSize=12.sp)
-                                Text("این کنترل‌ها صدای رسانه و پخش‌کننده فعال Android را مدیریت می‌کنند؛ لزوماً فرمان داخلی اختصاصی اسپیکر نیستند.",color=Color.Gray,fontSize=10.sp)
-                                if(selectedAudioDevice==null) {
-                                    Text("ابتدا یک اسپیکر یا هدفون را از فهرست دستگاه‌های جفت‌شده انتخاب کنید.",color=Color.Gray,fontSize=11.sp)
-                                } else if(!hasBluetoothAudioOutput) {
-                                    Text("دستگاه «$selectedAudioDevice» انتخاب شده اما هنوز خروجی صوتی Bluetooth فعال نیست. ابتدا اتصال را از تنظیمات Android برقرار کنید.",color=Orange,fontSize=11.sp)
-                                } else {
-                                    Text("کنترل‌ها برای خروجی صوتی Bluetooth فعال اندروید اعمال می‌شوند: $selectedAudioDevice",color=Mint,fontSize=11.sp)
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick=onMute,modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text(if(mediaMuted) "فعال‌کردن صدا" else "قطع صدا") }
-                                        OutlinedButton(onClick={onVolumeChange((mediaVolume-1).coerceAtLeast(0))},modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text("صدای کمتر") }
-                                        OutlinedButton(onClick={onVolumeChange((mediaVolume+1).coerceAtMost(maxMediaVolume))},modifier=Modifier.weight(1f).heightIn(min=46.dp)) { Text("صدای بیشتر") }
+                            StatusCard(connectionStatus)
+                            Text("شبکه‌های پیدا شده ("+wifiNetworks.size+")",color=Mint,fontWeight=FontWeight.Bold)
+                            if(wifiNetworks.isEmpty()) EmptyPanel("هنوز شبکه‌ای پیدا نشده است","اسکن را اجرا کنید؛ نتایج به مجوزهای Android و محدودیت اسکن سیستم وابسته است.")
+                            wifiNetworks.forEach{net->
+                                Card(Modifier.fillMaxWidth().clickable{selectedWifi=net},colors=CardDefaults.cardColors(containerColor=if(selectedWifi?.bssid==net.bssid)Color(0xFF23434A) else Panel),shape=RoundedCornerShape(14.dp)){
+                                    Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                            Text(net.ssid,color=Color.White,fontWeight=FontWeight.Bold)
+                                            Text(net.frequency.toString()+" MHz • "+net.security,color=Color.LightGray,fontSize=11.sp)
+                                            Text(net.bssid,color=Color.Gray,fontSize=10.sp)
+                                        }
+                                        Column(horizontalAlignment=Alignment.End){Text(net.rssi.toString()+" dBm",color=Mint,fontWeight=FontWeight.Bold);Text("جزئیات ←",color=Orange,fontSize=10.sp)}
                                     }
-                                    Text("شدت صدا: $mediaVolume از $maxMediaVolume",color=Color.White,fontSize=11.sp)
+                                }
+                            }
+                            selectedWifi?.let{net->DetailCard("جزئیات شبکه انتخاب‌شده",net.ssid,listOf("BSSID: "+net.bssid,"قدرت سیگنال: "+net.rssi+" dBm","فرکانس: "+net.frequency+" MHz","امنیت: "+net.security),"اطلاعات شبکه برای بررسی و عیب‌یابی اتصال نمایش داده شده است.")}
+                        }
+                        "bluetooth","esp32","flipper"->{
+                            RadarPanel("رادار Bluetooth LE • اسکن زنده",bleDevices.size,bleDevices.map{it.rssi},"برای یافتن تجهیزات BLE، اسکن را اجرا کنید.")
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Button(onClick=onBleScan,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("شروع اسکن")}
+                                OutlinedButton(onClick=onBluetoothSettings,modifier=Modifier.weight(1f).heightIn(min=48.dp)){Text("تنظیمات Bluetooth")}
+                            }
+                            StatusCard(connectionStatus)
+                            Text("دستگاه‌های شناسایی‌شده ("+bleDevices.size+")",color=Mint,fontWeight=FontWeight.Bold)
+                            if(bleDevices.isEmpty()) EmptyPanel("دستگاهی پیدا نشده است","Bluetooth گوشی را روشن کنید و دوباره اسکن را بزنید.")
+                            bleDevices.forEach{d->
+                                Card(Modifier.fillMaxWidth().clickable{selectedBle=d;if(d.connectable)onBleConnect(d.address)},colors=CardDefaults.cardColors(containerColor=if(selectedBle?.address==d.address)Color(0xFF23434A) else Panel),shape=RoundedCornerShape(14.dp)){
+                                    Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                            Text(d.name,color=if(d.connectable)Mint else Orange,fontWeight=FontWeight.Bold)
+                                            Text(d.address,color=Color.LightGray,fontSize=10.sp)
+                                            Text(if(d.connectable)"قابل اتصال • لمس برای بررسی GATT" else "Beacon • فقط دریافت",color=Color.Gray,fontSize=10.sp)
+                                        }
+                                        Text(d.rssi.toString()+" dBm",color=Color.White,fontWeight=FontWeight.Bold)
+                                    }
+                                }
+                            }
+                            if(gattConnected && selectedBleDeviceName!=null){
+                                DetailCard("پنل عملیات دستگاه متصل",selectedBleDeviceName,listOf("وضعیت: متصل از طریق GATT","سرویس‌های شناسایی‌شده: "+gattDetails.size,"مشخصه‌های قابل بررسی: "+gattCharacteristics.size),"عملیات فقط بر اساس قابلیت‌هایی فعال می‌شوند که خود دستگاه در GATT اعلام کرده است.")
+                                val service="6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+                                val rx=gattCharacteristics.firstOrNull{it.serviceUuid.equals(service,true)&&it.uuid.equals("6e400002-b5a3-f393-e0a9-e50e24dcca9e",true)&&it.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0}
+                                if(rx!=null){
+                                    Text("فرمان‌های اختصاصی ESP32",color=Orange,fontWeight=FontWeight.Bold)
+                                    Text("این دکمه‌ها فقط برای Firmware رسمی Pocket Flipper ارسال می‌شوند.",color=Color.LightGray,fontSize=11.sp)
+                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                        Button(onClick={onGattWrite(rx.uuid,"50 49 4E 47 0A")},modifier=Modifier.weight(1f)){Text("تست اتصال")}
+                                        OutlinedButton(onClick={onGattWrite(rx.uuid,"49 4E 46 4F 0A")},modifier=Modifier.weight(1f)){Text("اطلاعات برد")}
+                                        OutlinedButton(onClick={onGattWrite(rx.uuid,"48 45 4C 50 0A")},modifier=Modifier.weight(1f)){Text("راهنما")}
+                                    }
+                                }
+                                gattCharacteristics.forEach{ch->
+                                    Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){
+                                        Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
+                                            Text(ch.uuid,color=Mint,fontWeight=FontWeight.Bold,fontSize=11.sp)
+                                            Text("سرویس: "+ch.serviceUuid,color=Color.LightGray,fontSize=9.sp)
+                                            Text("عملیات اعلام‌شده: "+buildList{if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن");if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن");if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)add("اعلان")}.joinToString("، "),color=Orange,fontSize=10.sp)
+                                            Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                                                if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("خواندن")}
+                                                if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""}){Text("نوشتن داده")}
+                                                if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)OutlinedButton(onClick={onGattTest(ch.uuid)}){Text("اعلان")}
+                                            }
+                                        }
+                                    }
+                                }
+                                OutlinedButton(onClick=onBleDisconnect,modifier=Modifier.fillMaxWidth()){Text("قطع اتصال")}
+                            }else if(selectedBle!=null){
+                                DetailCard("دستگاه انتخاب‌شده",selectedBle!!.name,listOf("نشانی: "+selectedBle!!.address,"قدرت سیگنال: "+selectedBle!!.rssi+" dBm","وضعیت: "+if(selectedBle!!.connectable)"قابل اتصال" else "Beacon غیرقابل اتصال"),"اتصال GATT فقط برای دستگاه‌هایی ممکن است که سرویس قابل اتصال ارائه می‌کنند.")
+                            }
+                            Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
+                                Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+                                    Text("کنترل صدای اسپیکر Bluetooth",color=Mint,fontWeight=FontWeight.Bold)
+                                    Text(audioRouteDescription,color=Color.LightGray,fontSize=11.sp)
+                                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                        Button(onClick=onMute,modifier=Modifier.weight(1f)){Text(if(mediaMuted)"فعال‌کردن صدا" else "قطع صدا")}
+                                        OutlinedButton(onClick={onVolumeChange((mediaVolume-1).coerceAtLeast(0))},modifier=Modifier.weight(1f)){Text("کمتر")}
+                                        OutlinedButton(onClick={onVolumeChange((mediaVolume+1).coerceAtMost(maxMediaVolume))},modifier=Modifier.weight(1f)){Text("بیشتر")}
+                                    }
+                                    Text("شدت صدا: "+mediaVolume+" از "+maxMediaVolume,color=Color.White,fontSize=11.sp)
                                     Slider(value=mediaVolume.toFloat(),onValueChange={onVolumeChange(it.toInt())},valueRange=0f..maxMediaVolume.toFloat())
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                        OutlinedButton(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)},modifier=Modifier.weight(1f)) { Text("قبلی") }
-                                        Button(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)},modifier=Modifier.weight(1f)) { Text("پخش / توقف") }
-                                        OutlinedButton(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)},modifier=Modifier.weight(1f)) { Text("بعدی") }
+                                    Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                        OutlinedButton(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)},modifier=Modifier.weight(1f)){Text("قبلی")}
+                                        Button(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)},modifier=Modifier.weight(1f)){Text("پخش / توقف")}
+                                        OutlinedButton(onClick={onMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)},modifier=Modifier.weight(1f)){Text("بعدی")}
+                                    }
+                                    OutlinedButton(onClick=onRefreshMedia,modifier=Modifier.fillMaxWidth()){Text("به‌روزرسانی وضعیت صدا")}
+                                }
+                            }
+                            Text("دستگاه‌های جفت‌شده",color=Orange,fontWeight=FontWeight.Bold)
+                            pairedBluetoothDevices.forEach{paired->
+                                val name=paired.substringBefore("|")
+                                Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)){
+                                    Row(Modifier.fillMaxWidth().padding(9.dp),verticalAlignment=Alignment.CenterVertically){
+                                        Text(name,color=Color.White,modifier=Modifier.weight(1f),fontSize=12.sp)
+                                        TextButton(onClick={onSelectPaired(paired)}){Text("انتخاب")}
+                                        TextButton(onClick=onBluetoothSettings){Text("اتصال")}
                                     }
                                 }
-                                OutlinedButton(onClick=onBluetoothSettings,modifier=Modifier.fillMaxWidth().heightIn(min=44.dp)) { Text("تنظیمات اتصال و انتخاب اسپیکر") }
                             }
                         }
-                    }
-                    item {
-                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-                            Text("دستگاه‌های Bluetooth جفت‌شده",color=Orange,fontWeight=FontWeight.Bold,fontSize=13.sp)
-                            TextButton(onClick=onRefreshPaired){Text("بازیابی فهرست",color=Mint)}
+                        "door"->{
+                            DetailCard("مرکز تخصصی ریموت درب و کرکره","کنترلر و ریموت مجاز",listOf("بررسی فرکانس و مدل از روی برچسب سازنده","ثبت ریموت اصلی از مسیر Learn / Pair گیرنده","کنترل با گوشی از طریق رله هوشمند سازگار","عیب‌یابی باتری، آنتن، تغذیه و ورودی شستی"),"گوشی به‌تنهایی فرستنده Sub-GHz نیست. برای کنترل از گوشی به کنترلر یا ماژول سازگار نیاز دارید.")
+                            listOf(
+                                "مشخصات ریموت" to "فرکانس، مدل و نوع پروتکل را از برچسب یا دفترچه سازنده بررسی کنید؛ تشخیص قطعی از ظاهر ممکن نیست.",
+                                "ثبت ریموت اصلی" to "طبق دفترچه گیرنده، حالت Learn/Pair را فعال کنید و ریموت اصلی مجاز را ثبت کنید. حسگر مانع و توقف اضطراری را نیز آزمایش کنید.",
+                                "کنترلر هوشمند" to "از کنترلر دارای رله خشک و ورودی سازگار با برد درب استفاده کنید. سیم‌کشی باید توسط فرد متخصص و مطابق نقشه سازنده انجام شود.",
+                                "عیب‌یابی" to "باتری، کنتاکت‌ها، آنتن گیرنده، تغذیه برد و ورودی شستی را بررسی کنید."
+                            ).forEach{(label,guide)->OutlinedButton(onClick={doorGuide=guide},modifier=Modifier.fillMaxWidth().heightIn(min=46.dp)){Text(label)}}
+                            StatusCard(doorGuide)
+                            Text("کپی یا بازپخش کد امنیتی و دورزدن Rolling Code ارائه نمی‌شود؛ ثبت ریموت باید از روش رسمی گیرنده انجام شود.",color=Orange,fontSize=11.sp)
                         }
-                    }
-                    if(pairedBluetoothDevices.isEmpty()) item {
-                        Text("دستگاه جفت‌شده‌ای در دسترس نیست یا مجوز Bluetooth هنوز داده نشده است.",color=Color.Gray,fontSize=11.sp)
-                    }
-                    items(pairedBluetoothDevices,key={it.substringAfter("|")}) { paired ->
-                        val pairedName=paired.substringBefore("|")
-                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(12.dp)) {
-                            Row(Modifier.fillMaxWidth().padding(horizontal=11.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(pairedName,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
-                                    Text(paired.substringAfter("|"),color=Color.Gray,fontSize=10.sp)
-                                }
-                                TextButton(onClick={onSelectPaired(paired)}){Text(if(selectedAudioDevice==pairedName) "انتخاب‌شده" else "انتخاب",color=Mint)}
-                                TextButton(onClick=onBluetoothSettings){Text("اتصال",color=Orange)}
-                            }
-                        }
-                    }
-                    item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text("دستگاه‌های Bluetooth LE",color=Orange,fontWeight=FontWeight.Bold,fontSize=14.sp);Text(bleDevices.size.toString()+" مورد",color=Color.LightGray,fontSize=11.sp)} }
-                    if(bleDevices.isEmpty()) item {
-                        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
-                            Column(Modifier.fillMaxWidth().padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                                Text("هنوز نتیجه‌ای ثبت نشده است",color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)
-                                Text("برای مشاهده دستگاه‌های اطراف، اسکن Bluetooth را اجرا کنید.",color=Color.LightGray,fontSize=12.sp)
-                                Button(onClick=onBleScan,modifier=Modifier.padding(top=12.dp)){Text("شروع اسکن")}
-                            }
-                        }
-                    }
-                    items(bleDevices,key={it.address}){d->
-                        Card(Modifier.fillMaxWidth().then(if(d.connectable) Modifier.clickable{onBleConnect(d.address)} else Modifier),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
-                            Column(Modifier.padding(15.dp)){
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                                    Text(d.name,color=if(d.connectable) Mint else Orange,fontSize=15.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f))
-                                    Text(d.rssi.toString()+" dBm",color=Color.White,fontSize=13.sp,fontWeight=FontWeight.Bold)
-                                }
-                                Text(d.address,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
-                                Text(if(d.connectable) "قابل اتصال • لمس برای اتصال GATT" else "Beacon • غیرقابل اتصال",color=if(d.connectable) Mint else Color.Gray,fontSize=11.sp,modifier=Modifier.padding(top=5.dp))
-                            }
-                        }
-                    }
-                    if(bleDevices.isNotEmpty() && bleDevices.none{it.connectable}) item { Text("در این اسکن دستگاه قابل‌اتصال پیدا نشد؛ Beaconها امکان اتصال GATT ندارند.",color=Orange,fontSize=11.sp) }
-                    if(gattConnected && selectedBleDeviceName!=null) item {
-                        val esp32Service="6e400001-b5a3-f393-e0a9-e50e24dcca9e"
-                        val esp32Rx=gattCharacteristics.firstOrNull { it.serviceUuid.equals(esp32Service,true) && it.uuid.equals("6e400002-b5a3-f393-e0a9-e50e24dcca9e",true) && it.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0 }
-                        val esp32Tx=gattCharacteristics.any { it.serviceUuid.equals(esp32Service,true) && it.uuid.equals("6e400003-b5a3-f393-e0a9-e50e24dcca9e",true) && it.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0 }
-                        val readable=gattCharacteristics.count { it.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0 }
-                        val writable=gattCharacteristics.count { it.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0 }
-                        val notifiable=gattCharacteristics.count { it.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0 }
-                        Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                                Text("پنل اختصاصی دستگاه متصل",color=Mint,fontWeight=FontWeight.Bold,fontSize=15.sp)
-                                Text(selectedBleDeviceName,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
-                                if(esp32Rx!=null) {
-                                    Text("پروفایل Pocket Flipper ESP32 شناسایی شد. فرمان‌های زیر از UART رسمی همین Firmware ارسال می‌شوند.",color=Color.LightGray,fontSize=11.sp)
-                                    Text("آزمایش اتصال = بررسی پاسخ برد؛ اطلاعات برد = درخواست وضعیت و نسخه؛ راهنما = فهرست فرمان‌های پشتیبانی‌شده.",color=Orange,fontSize=10.sp)
-                                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                                        Button(onClick={onGattWrite(esp32Rx.uuid,"50 49 4E 47 0A")},modifier=Modifier.weight(1f).heightIn(min=46.dp)){Text("آزمایش اتصال")}
-                                        OutlinedButton(onClick={onGattWrite(esp32Rx.uuid,"49 4E 46 4F 0A")},modifier=Modifier.weight(1f).heightIn(min=46.dp)){Text("اطلاعات برد")}
-                                        OutlinedButton(onClick={onGattWrite(esp32Rx.uuid,"48 45 4C 50 0A")},modifier=Modifier.weight(1f).heightIn(min=46.dp)){Text("راهنما")}
-                                    }
-                                    Text(if(esp32Tx) "پاسخ‌های برد از طریق اعلان BLE دریافت می‌شوند؛ نتیجه در وضعیت اتصال و مقدار مشخصه TX دیده می‌شود." else "کانال دریافت پاسخ TX در این دستگاه شناسایی نشد.",color=if(esp32Tx) Mint else Orange,fontSize=10.sp)
-                                } else {
-                                    Text("قابلیت‌های واقعی اعلام‌شده توسط دستگاه: $readable مشخصه خواندنی، $writable مشخصه نوشتنی و $notifiable کانال اعلان.",color=Color.LightGray,fontSize=11.sp)
-                                    Text("برای هر مشخصه، فقط عملیات مجاز همان دستگاه در کارت پایین فعال می‌شود؛ فرمان عمومی و حدسی ارسال نمی‌شود.",color=Color.Gray,fontSize=10.sp)
-                                }
-                                OutlinedButton(onClick=onBleDisconnect,modifier=Modifier.fillMaxWidth().heightIn(min=44.dp)){Text("قطع اتصال دستگاه")}
-                            }
-                        }
-                    }
-                    if(gattDetails.isNotEmpty()){
-                        item { Text("سرویس‌های GATT",color=Orange,fontWeight=FontWeight.Bold,fontSize=14.sp,modifier=Modifier.padding(top=8.dp)) }
-                        items(gattDetails){row->Text(row,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(8.dp)).padding(9.dp))}
-                    }
-                    items(gattCharacteristics,key={it.uuid}){ch->
-                        Card(colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(13.dp)){
-                            Column(Modifier.padding(12.dp)){
-                                Text(ch.uuid,color=Mint,fontSize=12.sp,fontWeight=FontWeight.Bold)
-                                Text("سرویس: "+ch.serviceUuid,color=Color.LightGray,fontSize=10.sp)
-                                Text("ویژگی‌ها: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY!=0)add("Notify"); if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE!=0)add("Indicate") }.joinToString("، ").ifEmpty { "بدون عملیات عمومی" },color=Color.LightGray,fontSize=10.sp)
-                                Text("راهنمای عملیات: "+buildList { if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0)add("خواندن = دریافت مقدار فعلی"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)add("نوشتن = ارسال داده مستند سازنده"); if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)add("اعلان = دریافت تغییرات زنده") }.joinToString(" • "),color=Orange,fontSize=10.sp)
-                                if(ch.value.isNotBlank()) Text("مقدار: "+ch.value,color=Color.White,fontSize=11.sp)
-                                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    if(ch.properties and android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ!=0) Button(onClick={onGattTest(ch.uuid)},modifier=Modifier.weight(1f)){Text("خواندن")}
-                                    if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0) OutlinedButton(onClick={writeTarget=ch.uuid;writeHex=""},modifier=Modifier.weight(1f)){Text("نوشتن هگز")}
-                                    if(ch.properties and (android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY or android.bluetooth.BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0) OutlinedButton(onClick={onGattTest(ch.uuid)},modifier=Modifier.weight(1f)){Text("اعلان")}
-                                }
+                        else->{
+                            DetailCard(item.name,item.description,listOf("وضعیت: "+if(item.available==true)"قابل بررسی روی گوشی" else "نیازمند ماژول جانبی","نیازمندی: "+item.requirement),"این صفحه ابزارها، وضعیت و راهنمای موردنیاز همین قابلیت را یکجا نمایش می‌دهد.")
+                            Button(onClick={onSelect(item)},modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){Text("بررسی / اجرای قابلیت")}
+                            if(item.action=="usb"){
+                                OutlinedButton(onClick=onUsbScan,modifier=Modifier.fillMaxWidth()){Text("اسکن دوباره USB")}
+                                usbDevices.forEach{Text(it,color=Color.LightGray,fontSize=11.sp)}
                             }
                         }
                     }
                 }
-            } else {
-                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                    OutlinedTextField(value=searchQuery,onValueChange={searchQuery=it},modifier=Modifier.weight(1f),singleLine=true,label={Text("جست‌وجوی ابزار")},placeholder={Text("NFC، ESP32، RFID")})
-                    Text(visible.size.toString(),color=Mint,modifier=Modifier.align(Alignment.CenterVertically))
-                }
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical=7.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    categories.forEach{cat->FilterChip(selected=category==cat,onClick={category=cat},label={Text(cat,fontSize=11.sp)})}
-                }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(8.dp),contentPadding=PaddingValues(bottom=10.dp)){
-                    items(visible,key={it.name}){item->
-                        Card(Modifier.fillMaxWidth().clickable{selectedTool=item},colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(15.dp)){
-                            Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically){
-                                Column(Modifier.weight(1f)){
-                                    Text(item.name,color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp)
-                                    Text(item.description,color=Color.LightGray,fontSize=11.sp,maxLines=2,modifier=Modifier.padding(top=4.dp))
-                                }
-                                Text(if(item.available==true)"داخلی" else "ماژول",color=Orange,fontSize=10.sp)
-                            }
-                        }
-                    }
-                }
-            }
-            Row(Modifier.fillMaxWidth().background(Panel,RoundedCornerShape(18.dp)).padding(5.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                listOf("نتایج","ابزارها").forEach { tab->
-                    val active=page==tab && selectedTool==null
-                    Button(onClick={selectedTool=null;page=tab},modifier=Modifier.weight(1f).heightIn(min=46.dp),colors=ButtonDefaults.buttonColors(containerColor=if(active) Mint else Panel,contentColor=if(active) Ink else Color.White),shape=RoundedCornerShape(14.dp)){Text(tab,fontWeight=FontWeight.Bold)}
-                }
-                TextButton(onClick=onDocs,modifier=Modifier.weight(1f).heightIn(min=46.dp)){Text("راهنما",color=Orange)}
             }
         }
     }
-    if(writeTarget!=null) AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column { Text("UUID: "+writeTarget,color=Color.LightGray,fontSize=11.sp); OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز (مثلاً 01 A0 FF)")},singleLine=true) }},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
-    if(showAbout) AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
+    if(writeTarget!=null)AlertDialog(onDismissRequest={writeTarget=null},title={Text("نوشتن مقدار روی مشخصه",color=Mint)},text={Column{Text("UUID: "+writeTarget,color=Color.LightGray,fontSize=11.sp);OutlinedTextField(value=writeHex,onValueChange={writeHex=it},label={Text("داده هگز")},singleLine=true)}},confirmButton={TextButton(onClick={onGattWrite(writeTarget!!,writeHex);writeTarget=null}){Text("ارسال")}},dismissButton={TextButton(onClick={writeTarget=null}){Text("لغو")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
+    if(showAbout)AlertDialog(onDismissRequest={showAbout=false},title={Text("درباره توسعه‌دهنده",color=Mint)},text={Column{Text("Kasra Yarahmadi");Text("ترنج رایانه اسپادانا");Text("torangrayaneh@gmail.com");Text("09202209190")}},confirmButton={TextButton(onClick={showAbout=false}){Text("بستن")}},containerColor=Panel,titleContentColor=Mint,textContentColor=Color.White)
+}
+
+@Composable
+private fun StatusCard(message:String){
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Color(0xFF1B3038)),shape=RoundedCornerShape(13.dp)){Text(message,color=Color.LightGray,fontSize=11.sp,modifier=Modifier.padding(12.dp))}
+}
+@Composable
+private fun EmptyPanel(title:String,description:String){
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(14.dp)){
+        Column(Modifier.fillMaxWidth().padding(18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(5.dp)){
+            Text(title,color=Color.White,fontWeight=FontWeight.Bold);Text(description,color=Color.LightGray,fontSize=11.sp)
+        }
+    }
+}
+@Composable
+private fun DetailCard(title:String,name:String,details:List<String>,description:String){
+    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=Panel),shape=RoundedCornerShape(16.dp)){
+        Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Text(title,color=Mint,fontWeight=FontWeight.Bold,fontSize=14.sp);Text(name,color=Color.White,fontWeight=FontWeight.Bold,fontSize=16.sp)
+            details.forEach{Text(it,color=Color.LightGray,fontSize=11.sp)}
+            Text(description,color=Orange,fontSize=11.sp)
+        }
+    }
 }
 
 @Composable
