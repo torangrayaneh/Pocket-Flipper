@@ -41,9 +41,11 @@ fun RemoteLearningScreen(
     cc1101Ready: Boolean,
     connectionStatus: String,
     onCheckHardware: () -> Unit,
-    onStartSignalCheck: () -> Unit,
+    onStartSignalCheck: (String) -> Unit,
     onStopSignalCheck: () -> Unit,
-    onFindHardware: () -> Unit
+    onFindHardware: () -> Unit,
+    devices: List<Pair<String, String>>,
+    onConnectHardware: (String) -> Unit
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("remote_profiles", Context.MODE_PRIVATE) }
@@ -102,6 +104,18 @@ fun RemoteLearningScreen(
                     Text("سخت‌افزار لازم: ESP32-S3 + ماژول CC1101 + آنتن مناسب + اتصال BLE یا USB سازگار. CC1101 را فقط با ۳٫۳ ولت تغذیه کنید؛ پایه‌ها و سیم‌کشی را با نقشه همان برد تطبیق دهید.", color = Color.LightGray, fontSize = 11.sp, lineHeight = 17.sp)
                     Text("سیم‌کشی پیش‌فرض firmware: SCK=18، MISO=19، MOSI=23، CS=5، GDO0=4، GDO2=2، به‌علاوه 3V3 و GND. پین‌های برد خود را قبل از اتصال بررسی کنید.", color = RemoteOrange, fontSize = 10.sp, lineHeight = 16.sp)
                     Button(onClick = onFindHardware, modifier = Modifier.fillMaxWidth()) { Text("جست‌وجوی ESP32 از طریق BLE") }
+                    if (!hardwareConnected && devices.isNotEmpty()) {
+                        Text("دستگاه‌های پیدا شده", color = RemoteMint, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        devices.forEach { device ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(device.first, color = Color.White, fontSize = 11.sp)
+                                    Text(device.second, color = Color.Gray, fontSize = 9.sp)
+                                }
+                                OutlinedButton(onClick = { onConnectHardware(device.second) }) { Text("اتصال", fontSize = 10.sp) }
+                            }
+                        }
+                    }
                     OutlinedButton(onClick = onCheckHardware, enabled = hardwareConnected, modifier = Modifier.fillMaxWidth()) { Text("آزمایش واقعی ماژول CC1101") }
                     Text(connectionStatus, color = if (cc1101Ready) RemoteMint else Color.LightGray, fontSize = 10.sp, lineHeight = 15.sp)
                     Button(onClick = { if (cc1101Ready) { step = 2; message = "برد و ماژول بررسی شدند." } else message = "ابتدا ESP32 را متصل و آزمایش CC1101 را اجرا کنید." }, modifier = Modifier.fillMaxWidth()) { Text("ادامه پس از تأیید سخت‌افزار") }
@@ -114,7 +128,7 @@ fun RemoteLearningScreen(
                         }
                     }
                     Text("فرکانس را از برچسب ریموت یا دفترچه گیرنده انتخاب کنید؛ حدس زدن فرکانس کافی نیست. این آزمون فقط حضور حامل رادیویی و قدرت نسبی سیگنال را بررسی می‌کند و داده یا کد ریموت را ذخیره نمی‌کند.", color = Color.LightGray, fontSize = 11.sp, lineHeight = 17.sp)
-                    Button(onClick = { onStartSignalCheck(); signalStarted = true; message = "پایش دریافت آغاز شد؛ یک بار دکمه ریموت خودتان را در نزدیکی گیرنده فشار دهید." }, enabled = hardwareConnected && cc1101Ready, modifier = Modifier.fillMaxWidth()) { Text("شروع پایش حضور سیگنال") }
+                    Button(onClick = { onStartSignalCheck(frequency.substringBefore(" ")); signalStarted = true; message = "پایش دریافت آغاز شد؛ یک بار دکمه ریموت خودتان را در نزدیکی گیرنده فشار دهید." }, enabled = hardwareConnected && cc1101Ready, modifier = Modifier.fillMaxWidth()) { Text("شروع پایش حضور سیگنال") }
                     OutlinedButton(onClick = { onStopSignalCheck(); signalStarted = false; message = "پایش متوقف شد." }, enabled = signalStarted, modifier = Modifier.fillMaxWidth()) { Text("توقف پایش") }
                     Text(connectionStatus, color = RemoteMint, fontSize = 10.sp, lineHeight = 15.sp)
                     Button(onClick = { step = 3; message = "برای ثبت ریموت جدید از روش رسمی گیرنده استفاده کنید." }, modifier = Modifier.fillMaxWidth()) { Text("ادامه به راهنمای ثبت ریموت") }
