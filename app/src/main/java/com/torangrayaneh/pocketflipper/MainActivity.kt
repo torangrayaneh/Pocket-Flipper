@@ -1,5 +1,7 @@
 package com.torangrayaneh.pocketflipper
 
+import com.torangrayaneh.pocketflipper.security.WifiSecurityAudit
+
 import android.Manifest
 import android.net.Uri
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
@@ -610,43 +612,12 @@ private val Orange=Color(0xFFFF8A24)
 
 private fun auditWifiPassword(password:String):String {
     if(password.isBlank()) return "رمزی وارد نشده است."
-    val lower=password.lowercase().trim()
-    // Local dictionary check only: candidates are compared in memory; no network login is attempted.
-    val common=setOf(
-        "12345678","123456789","1234567890","password","password1","password123",
-        "qwerty","qwerty123","admin","admin123","letmein","welcome","iloveyou",
-        "abc12345","11111111","00000000","87654321","987654321","12341234",
-        "123456789a","wifi12345","internet","changeme","default","guest1234",
-        "azerty123","1q2w3e4r","qazwsx123","passw0rd","dragon123","monkey123"
-    )
-    val dictionaryMatch=lower in common
-    var score=0
-    val findings=mutableListOf<String>()
-    if(password.length>=16) score+=40 else if(password.length>=12) score+=32 else if(password.length>=8) score+=22 else { score+=5; findings.add("طول رمز کمتر از ۸ نویسه است؛ آن را طولانی‌تر کنید.") }
-    val pools=listOf(password.any{it.isLowerCase()},password.any{it.isUpperCase()},password.any{it.isDigit()},password.any{!it.isLetterOrDigit()}).count{it}
-    score+=when(pools){4->35;3->28;2->18;else->8}
-    val uniqueRatio=password.toSet().size.toFloat()/password.length.coerceAtLeast(1)
-    score+=(uniqueRatio*25).toInt()
-    if(dictionaryMatch || lower.contains("password") || lower.contains("admin") || lower.contains("qwerty") || lower.contains("welcome")) {
-        score-=45
-        findings.add(if(dictionaryMatch) "این رمز در فهرست محلی رمزهای بسیار رایج پیدا شد؛ آن را کاملاً عوض کنید." else "از واژه‌های قابل‌حدس مانند password، admin یا welcome استفاده شده است.")
+    val result = WifiSecurityAudit.assessPassword(password)
+    return buildString {
+        append("امتیاز امنیت: ${result.score} از ۱۰۰ • وضعیت: ${result.estimatedStrength}\n")
+        result.recommendations.forEach { append("• ").append(it).append('\n') }
+        append("\nاین ارزیابی فقط محلی و تقریبی است؛ رمز به شبکه ارسال نمی‌شود و هیچ تلاش ورود یا حدس‌زدن روی روتر انجام نمی‌شود.")
     }
-    if(Regex("(.)\\\\1{3,}").containsMatchIn(password)) {
-        score-=15
-        findings.add("تکرار متوالی یک نویسه، حدس رمز را آسان‌تر می‌کند.")
-    }
-    if(Regex("0123|1234|2345|3456|4567|5678|6789|abcd|qwer",RegexOption.IGNORE_CASE).containsMatchIn(password)) {
-        score-=15
-        findings.add("الگوی ترتیبی یا صفحه‌کلیدی شناسایی شد.")
-    }
-    if(password.length<8) findings.add("این رمز حداقل طول لازم برای WPA2/WPA3-Personal را ندارد؛ یک رمز جدید با حداقل ۱۲ تا ۱۶ نویسه انتخاب کنید.")
-    else if(password.length<16) findings.add("برای مقاومت بهتر، عبارت عبور تصادفی حداقل ۱۶ نویسه‌ای پیشنهاد می‌شود.")
-    if(pools<3) findings.add("ترکیب حروف کوچک و بزرگ، عدد و نماد را متنوع‌تر کنید.")
-    if(uniqueRatio<0.65f) findings.add("تنوع نویسه‌ها کم است؛ از تکرار و الگوهای قابل‌پیش‌بینی پرهیز کنید.")
-    score=score.coerceIn(0,100)
-    val grade=when(score){in 0..34->"ضعیف";in 35..59->"متوسط";in 60..79->"خوب";else->"قوی"}
-    if(findings.isEmpty()) findings.add("الگوی آشکار و رایج ضعیفی شناسایی نشد؛ رمز را در جای امن نگهداری کنید.")
-    return "امتیاز امنیت: $score از ۱۰۰ • وضعیت: $grade\n"+findings.distinct().joinToString("\n"){"• $it"}+"\n\nاین امتیاز یک ارزیابی محلی و تقریبی است، نه تضمین زمان شکستن رمز."
 }
 
 
