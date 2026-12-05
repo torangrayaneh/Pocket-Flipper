@@ -637,7 +637,7 @@ private fun auditWifiPassword(password:String):String {
     score=score.coerceIn(0,100)
     val grade=when(score){in 0..34->"ضعیف";in 35..59->"متوسط";in 60..79->"خوب";else->"قوی"}
     if(findings.isEmpty()) findings.add("الگوی آشکار و رایج ضعیفی شناسایی نشد؛ رمز را در جای امن نگهداری کنید.")
-    return "امتیاز امنیت: $score از ۱۰۰ • وضعیت: $grade\\n"+findings.distinct().joinToString("\\n"){"• $it"}+"\\n\\nاین امتیاز یک ارزیابی محلی و تقریبی است، نه تضمین زمان شکستن رمز."
+    return "امتیاز امنیت: $score از ۱۰۰ • وضعیت: $grade\n"+findings.distinct().joinToString("\n"){"• $it"}+"\n\nاین امتیاز یک ارزیابی محلی و تقریبی است، نه تضمین زمان شکستن رمز."
 }
 
 
