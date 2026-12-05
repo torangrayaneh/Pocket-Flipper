@@ -1,29 +1,44 @@
-# Pocket Flipper ESP32 bridge
+# Pocket Flipper ESP32-S3 + CC1101
 
-This firmware gives Pocket Flipper a known-good, deliberately small diagnostic target over BLE UART and USB serial. It does **not** emulate Flipper Zero or expose radio/access-control operations.
+Firmware target selected for Pocket Flipper: **ESP32-S3 + CC1101**.
 
-## Supported boards
+## Current implementation
 
-- ESP32 DevKit V1: BLE plus USB serial through the board's USB-to-UART bridge.
-- ESP32-S3 DevKit: BLE plus native USB CDC (select the `esp32-s3-devkitc-1` PlatformIO environment).
+- BLE UART (Nordic UART Service) and USB CDC serial command transport.
+- CC1101 initialization and passive RSSI scan on a small, configurable set of receive frequencies.
+- Commands: `PING`, `INFO`, `HELP`, `SUBGHZ_STATUS`, `SUBGHZ_SCAN`, `SUBGHZ_STOP`.
+- Scan results report frequency, RSSI and a coarse activity indicator. RSSI activity is not a decoded remote protocol or proof that a remote is compatible.
 
-Use a data-capable USB-OTG cable and grant Android's USB permission when prompted. On classic ESP32 boards, the USB connector normally reaches a USB-to-UART bridge; it is not native USB.
+This firmware is deliberately receive-only. It does not transmit, clone, replay, or bypass rolling-code/access-control systems. Future protocol decoding must be limited to documented, authorized devices and must not defeat rolling-code protections.
+
+## Default ESP32-S3 wiring
+
+| CC1101 | ESP32-S3 GPIO |
+|---|---:|
+| VCC | 3V3 only |
+| GND | GND |
+| SCK | 12 |
+| SI / MOSI | 11 |
+| SO / MISO | 13 |
+| CSN | 10 |
+| GDO0 | 9 |
+| GDO2 | Not connected |
+
+Pin mapping is defined by `PF_CC1101_*` macros in `src/main.cpp`. Verify the exact ESP32-S3 board pinout before wiring. Do not connect CC1101 VCC to 5V; use a 3.3V-compatible module and a suitable antenna.
 
 ## Build and flash
 
-Install PlatformIO, then from this directory run:
+Install PlatformIO, then:
 
 ```sh
-pio run -e esp32dev
-pio run -e esp32dev -t upload
+pio run -e esp32-s3-devkitc-1
+pio run -e esp32-s3-devkitc-1 -t upload
 pio device monitor -b 115200
 ```
 
-For ESP32-S3 use `-e esp32-s3-devkitc-1`. Board-specific boot/USB settings may be required by the particular S3 devkit.
+Connect Android over BLE using device name `PocketFlipper-S3`, or connect USB-C/OTG and grant USB permission.
 
 ## BLE UART profile
-
-The device advertises as `PocketFlipper-ESP32` and exposes the Nordic UART Service:
 
 | Role | UUID | Properties |
 |---|---|---|
@@ -31,17 +46,11 @@ The device advertises as `PocketFlipper-ESP32` and exposes the Nordic UART Servi
 | RX (phone to board) | 6E400002-B5A3-F393-E0A9-E50E24DCCA9E | Write / Write Without Response |
 | TX (board to phone) | 6E400003-B5A3-F393-E0A9-E50E24DCCA9E | Notify |
 
-Send UTF-8 commands terminated by newline:
+Commands are UTF-8 lines terminated by newline. Scan replies use semicolon-separated key/value fields:
+- `SCAN_BEGIN;channels=3;mode=PASSIVE_RX_ONLY`
+- `SCAN_RESULT;frequency_mhz=433.92;rssi_dbm=-72.0;activity=POSSIBLE;decoded=false`
+- `SCAN_END;status=COMPLETE`
 
-- `PING` → `PONG`
-- `INFO` → chip, revision and free heap
-- `HELP` → supported command list
+## Regional compliance
 
-The same commands work in the USB serial monitor at 115200 baud. This protocol is intentionally limited to connectivity and board diagnostics. Future hardware functions must be added as explicit, documented commands with input validation and safe electrical limits.
-
-## Wiring and safety
-
-- Never connect ESP32 GPIO directly to a phone connector.
-- Use USB-OTG or a properly level-shifted/protected interface.
-- Confirm the devkit's logic voltage and pinout before connecting external circuits.
-- Do not connect 5 V to ESP32 GPIO.
+The default frequency list is only a development preset, not a declaration that these frequencies or antenna/power settings are legal everywhere. Configure the receive list for the operating country and applicable rules. No RF transmission is implemented.
